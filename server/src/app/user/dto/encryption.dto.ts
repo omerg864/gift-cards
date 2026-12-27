@@ -2,9 +2,18 @@ import { ApiProperty } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import {
   ResetEncryptionKeySchema,
+  SetEncryptionKeySchema,
   UpdateEncryptionKeySchema,
 } from '../../../../../shared/schemas/user.schema';
 import { ReencryptedCard } from '../../../../../shared/types/user.types';
+
+export class SetEncryptionKeyDto extends createZodDto(SetEncryptionKeySchema) {
+  @ApiProperty({ description: 'The salt used for encryption' })
+  salt: string;
+
+  @ApiProperty({ description: 'The verification token' })
+  verifyToken: string;
+}
 
 export class UpdateEncryptionKeyDto extends createZodDto(
   UpdateEncryptionKeySchema,

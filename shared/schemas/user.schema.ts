@@ -60,4 +60,6 @@ export const UpdateEncryptionKeySchema = NewEncryptionKeySchema.extend({
   cards: z.array(ReencryptedCardSchema),
 });
 
+export const SetEncryptionKeySchema = NewEncryptionKeySchema;
+
 export const ResetEncryptionKeySchema = NewEncryptionKeySchema;

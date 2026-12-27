@@ -104,9 +104,20 @@ export class UserService {
   }
 
   async setEncryptionKey(id: string, salt: string, verifyToken: string) {
-    return this.userModel
-      .findByIdAndUpdate(id, { salt, verifyToken }, { new: true })
+    // The check is part of the update, so two requests cannot both save a key.
+    const missing = { $in: [null, ''] };
+    const user = await this.userModel
+      .findOneAndUpdate(
+        { _id: id, $or: [{ salt: missing }, { verifyToken: missing }] },
+        { salt, verifyToken },
+        { new: true },
+      )
       .exec();
+    if (user) return user;
+    if (!(await this.userModel.exists({ _id: id }))) {
+      throw new NotFoundException('User not found');
+    }
+    throw new ConflictException('An encryption key is already set.');
   }
 
   async updateEncryptionKey(

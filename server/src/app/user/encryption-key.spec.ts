@@ -84,12 +84,16 @@ async function startMongo() {
     ...fields,
   });
 
-  const send = (route: string, body: object, id = owner) =>
+  const send = (
+    route: string,
+    body: object,
+    method: 'patch' | 'post' = 'patch',
+  ) =>
     request(app.getHttpServer())
-      .patch(`/api/user/${route}`)
+      [method](`/api/user/${route}`)
       .set(
         'Cookie',
-        `${COOKIE_NAMES.ACCESS_TOKEN}=${jwt.sign({ id: id.toString() }, JWT_SECRET)}`,
+        `${COOKIE_NAMES.ACCESS_TOKEN}=${jwt.sign({ id: owner.toString() }, JWT_SECRET)}`,
       )
       .send(body);
   const change = (cards: unknown, extra = {}) =>
@@ -100,6 +104,7 @@ async function startMongo() {
       ...extra,
     });
   const reset = (body: object) => send('reset-encryption-key', body);
+  const setFirst = (body: object) => send('encryption-key', body, 'post');
 
   // The website sends whole cards, so these have more than the encrypted fields.
   const newBoth = {
@@ -184,6 +189,79 @@ async function startMongo() {
       card(plain, owner),
       card(foreign, other, { cardNumber: 'foreign-number', last4: '9999' }),
     ]);
+  });
+
+  describe('first key', () => {
+    const body = { salt: 'new-salt', verifyToken: 'new-token' };
+    const removeKey = () =>
+      db
+        .collection('users')
+        .updateOne({ _id: owner }, { $unset: { salt: '', verifyToken: '' } });
+
+    it('saves the key of a user who has none', async () => {
+      await removeKey();
+      await setFirst(body).expect(201);
+      expect(
+        await db.collection('users').findOne({ _id: owner }),
+      ).toMatchObject({ ...body, password: 'hash' });
+      expect(
+        await db.collection('users').findOne({ _id: other }),
+      ).toMatchObject({ salt: 'old-salt', verifyToken: 'old-token' });
+    });
+
+    it('refuses to replace a key', async () => {
+      const before = await snapshot();
+      const response = await setFirst(body);
+      expect(await snapshot()).toEqual(before);
+      expect(response.status).toBe(409);
+    });
+
+    // The website asks for a first key when either half is missing.
+    it.each([
+      ['a missing token', { $unset: { verifyToken: '' } }],
+      ['a missing salt', { $unset: { salt: '' } }],
+      ['empty values', { $set: { salt: '', verifyToken: '' } }],
+      ['null values', { $set: { salt: null, verifyToken: null } }],
+    ])('saves the key of a user with %s', async (_name, change) => {
+      await db.collection('users').updateOne({ _id: owner }, change);
+      await setFirst(body).expect(201);
+      expect(
+        await db.collection('users').findOne({ _id: owner }),
+      ).toMatchObject(body);
+    });
+
+    it('saves only one of several keys sent at the same time', async () => {
+      await removeKey();
+      const responses = await Promise.all(
+        [1, 2, 3, 4, 5].map((n) =>
+          setFirst({ salt: `salt-${n}`, verifyToken: `token-${n}` }),
+        ),
+      );
+      const statuses = responses.map((response) => response.status);
+      expect([...statuses].sort()).toEqual([201, 409, 409, 409, 409]);
+      const winner = statuses.indexOf(201) + 1;
+      expect(
+        await db.collection('users').findOne({ _id: owner }),
+      ).toMatchObject({
+        salt: `salt-${winner}`,
+        verifyToken: `token-${winner}`,
+      });
+    });
+
+    it.each([
+      ['nothing', {}],
+      ['no token', { salt: 'new-salt' }],
+      ['no salt', { verifyToken: 'new-token' }],
+      ['an empty salt', { ...body, salt: '' }],
+      ['an empty token', { ...body, verifyToken: '' }],
+      ['a salt that is not text', { ...body, salt: { $ne: 1 } }],
+    ])('refuses a request with %s', async (_name, sent) => {
+      await removeKey();
+      const before = await snapshot();
+      const response = await setFirst(sent);
+      expect(await snapshot()).toEqual(before);
+      expect(response.status).toBe(400);
+    });
   });
 
   describe('change', () => {
@@ -351,6 +429,7 @@ async function startMongo() {
 
   it('needs a login', async () => {
     const http = request(app.getHttpServer());
+    await http.post('/api/user/encryption-key').send({}).expect(401);
     await http.patch('/api/user/change-encryption-key').send({}).expect(401);
     await http.patch('/api/user/reset-encryption-key').send({}).expect(401);
   });
@@ -359,6 +438,9 @@ async function startMongo() {
     await db.collection('users').deleteMany({ _id: owner });
     const before = await snapshot();
     const users = app.get(UserService);
+    await expect(
+      users.setEncryptionKey(owner.toString(), 'new-salt', 'new-token'),
+    ).rejects.toThrow('User not found');
     await expect(
       users.updateEncryptionKey(owner.toString(), 'new-salt', 'new-token', [
         newBoth,

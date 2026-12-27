@@ -6,7 +6,7 @@ import { toast } from 'react-toastify';
 import { useAuthStore as authStore } from '../stores/useAuthStore';
 import { createIdbAsyncStorage, idbStore } from './api-cache';
 
-const NO_RETRY_STATUS_CODES = [422, 429, 401];
+const NO_RETRY_STATUS_CODES = [409, 422, 429, 401];
 
 interface GenerateLinkParams {
 	baseUrl?: string;
@@ -40,7 +40,7 @@ function retryFunction(failureCount: number, error: unknown): boolean {
 	}
 	if (axios.isAxiosError(error)) {
 		const status = error.response?.status;
-		// Don't retry if 422, 429, or 401
+		// Don't retry if 409, 422, 429, or 401
 		if (NO_RETRY_STATUS_CODES.includes(status ?? 0)) return false;
 	}
 	// Retry up to 2 times for other errors

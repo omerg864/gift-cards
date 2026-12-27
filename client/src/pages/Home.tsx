@@ -1,5 +1,6 @@
 import { Card } from '@shared/types/card.types';
 import { Supplier } from '@shared/types/supplier.types';
+import { isAxiosError } from 'axios';
 import { PlusCircle } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -9,7 +10,7 @@ import { SearchBar } from '../components/SearchBar';
 import { Input } from '../components/ui/input';
 import { useEncryption } from '../context/EncryptionContext';
 import { useCreateCardAndSupplier } from '../hooks/useCardQuery';
-import { useSetEncryptionKey } from '../hooks/useUserQuery';
+import { fetchProfile, useSetEncryptionKey } from '../hooks/useUserQuery';
 import {
 	encryptCard,
 	generateSaltAndVerifyToken,
@@ -122,6 +123,33 @@ export default function Home() {
 			setGlobalKey(encryptionKey);
 			toast.success('Encryption key set successfully');
 		} catch (error) {
+			if (isAxiosError(error) && error.response?.status === 409) {
+				await loadSavedKey();
+			} else {
+				toastError(error);
+			}
+		}
+	};
+
+	// The account already has a key. It may be the one just entered, when the
+	// reply to an earlier try was lost.
+	const loadSavedKey = async () => {
+		try {
+			const { salt, verifyToken } = await fetchProfile();
+			if (!salt || !verifyToken) {
+				toast.error('Unable to load your encryption key. Try again.');
+				return;
+			}
+			updateUser({ salt, verifyToken });
+			if (validateGlobalKey(verifyToken, encryptionKey, salt)) {
+				setGlobalKey(encryptionKey);
+				toast.success('Encryption key set successfully');
+			} else {
+				toast.error(
+					'Your account already has an encryption key. Use that key.',
+				);
+			}
+		} catch (error) {
 			toastError(error);
 		}
 	};
@@ -180,7 +208,8 @@ export default function Home() {
 							</div>
 							<button
 								type="submit"
-								className="flex items-center px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-md transition-colors"
+								disabled={setEncryptionKeyMutation.isPending}
+								className="flex items-center px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 text-white rounded-md transition-colors"
 							>
 								<PlusCircle className="mr-2 h-4 w-4" />
 								Set Encryption Key

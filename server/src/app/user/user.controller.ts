@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../../lib/common/guards/jwt-auth.guard';
 import { SelfGuard } from '../../lib/common/guards/self.guard';
 import {
   ResetEncryptionKeyDto,
+  SetEncryptionKeyDto,
   UpdateEncryptionKeyDto,
 } from './dto/encryption.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -42,10 +43,7 @@ export class UserController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Set encryption key' })
-  setEncryptionKey(
-    @User() user: UserType,
-    @Body() body: { salt: string; verifyToken: string },
-  ) {
+  setEncryptionKey(@User() user: UserType, @Body() body: SetEncryptionKeyDto) {
     return this.userService.setEncryptionKey(
       user.id,
       body.salt,
