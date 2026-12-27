@@ -44,11 +44,20 @@ export const UpdateUserSchema = preprocessJson(UserSchema.pick({
   name: true,
 }).partial());
 
-export const UpdateEncryptionKeySchema = UserSchema.pick({
-  salt: true,
-  verifyToken: true,
-}).required();
-
-export const ResetEncryptionKeySchema = z.object({
-  password: z.string(),
+const NewEncryptionKeySchema = z.object({
+  salt: z.string().min(1),
+  verifyToken: z.string().min(1),
 });
+
+// Only the encrypted fields: a new key changes nothing else on a card.
+export const ReencryptedCardSchema = z.object({
+  id: z.string(),
+  cardNumber: z.string().nullish(),
+  cvv: z.string().nullish(),
+});
+
+export const UpdateEncryptionKeySchema = NewEncryptionKeySchema.extend({
+  cards: z.array(ReencryptedCardSchema),
+});
+
+export const ResetEncryptionKeySchema = NewEncryptionKeySchema;

@@ -4,7 +4,7 @@ import {
   ResetEncryptionKeySchema,
   UpdateEncryptionKeySchema,
 } from '../../../../../shared/schemas/user.schema';
-import { Card } from '../../../../../shared/types/card.types';
+import { ReencryptedCard } from '../../../../../shared/types/user.types';
 
 export class UpdateEncryptionKeyDto extends createZodDto(
   UpdateEncryptionKeySchema,
@@ -16,7 +16,7 @@ export class UpdateEncryptionKeyDto extends createZodDto(
   verifyToken: string;
 
   @ApiProperty({ description: 'List of cards to update with new encryption' })
-  cards: Card[];
+  cards: ReencryptedCard[];
 }
 
 export class ResetEncryptionKeyDto extends createZodDto(

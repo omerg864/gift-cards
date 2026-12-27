@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import { useEncryption } from '../context/EncryptionContext';
 import { useGetCards } from '../hooks/useCardQuery';
 import {
+    fetchProfile,
     useResetEncryptionKey,
     useUpdateEncryptionKey,
 } from '../hooks/useUserQuery';
@@ -21,8 +22,8 @@ import { Button } from './ui/button';
 const EncryptionTab = () => {
 	const [isLoading, setIsLoading] = useState(false);
 	const { user, updateUser } = useAuthStore();
-	const { setGlobalKey } = useEncryption();
-	const { data: giftCards } = useGetCards();
+	const { setGlobalKey, clearGlobalKey } = useEncryption();
+	const { refetch: refetchCards } = useGetCards();
 	const [resetKeyForm, setResetKeyForm] = useState(false);
 
 	const updateEncryptionKeyMutation = useUpdateEncryptionKey();
@@ -56,42 +57,55 @@ const EncryptionTab = () => {
 			return false;
 		}
 
-		const { salt, verifyToken } = generateSaltAndVerifyToken(newKey);
+		setIsLoading(true);
+		try {
+			// The key and the cards may have changed on another device.
+			const profile = await fetchProfile();
+			if (profile.salt !== user.salt) {
+				clearGlobalKey();
+				updateUser({
+					salt: profile.salt,
+					verifyToken: profile.verifyToken,
+				});
+				toast.error(
+					'Your Encryption Key was changed on another device. Try again with that key.'
+				);
+				return false;
+			}
+			const { data: giftCards } = await refetchCards({
+				throwOnError: true,
+			});
 
-		const updatedCards = giftCards
-			?.filter((card) => card.cardNumber || card.cvv)
-			.map((card) => {
-				const decryptedCard = {
-					...card,
+			const { salt, verifyToken } = generateSaltAndVerifyToken(newKey);
+			const cards = (giftCards ?? [])
+				.filter((card) => card.cardNumber || card.cvv)
+				.map((card) => ({
+					id: card.id,
 					...encryptCard(
 						decryptCardFields(card, currentKey, user.salt!),
 						newKey,
 						salt
 					),
-				};
-				return decryptedCard;
-			});
+				}));
 
-		setIsLoading(true);
-		try {
 			await updateEncryptionKeyMutation.mutateAsync({
 				salt,
 				verifyToken,
-				cards: updatedCards ?? [],
+				cards,
 			});
-			// updateCards(updatedCards ?? []);
 			setGlobalKey(newKey);
 			updateUser({
 				salt,
 				verifyToken,
 			});
 			toast.success('Encryption Key updated successfully');
+			return true;
 		} catch (error) {
 			toastError(error);
 			return false;
+		} finally {
+			setIsLoading(false);
 		}
-		setIsLoading(false);
-		return true;
 	};
 
 	const handleEncryptionReset = async (
@@ -131,12 +145,13 @@ const EncryptionTab = () => {
 				verifyToken,
 			});
 			toast.success('Encryption Key updated successfully');
+			return true;
 		} catch (error) {
 			toastError(error);
 			return false;
+		} finally {
+			setIsLoading(false);
 		}
-		setIsLoading(false);
-		return true;
 	};
 
 	if (isLoading) {

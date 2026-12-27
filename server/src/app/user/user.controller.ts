@@ -37,35 +37,7 @@ export class UserController {
     return this.userService.findById(user.id);
   }
 
-  @Get(ROUTES.USER.GET_ONE)
-  @UseGuards(JwtAuthGuard, SelfGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get user by id' })
-  findOne(@Param('id') id: string) {
-    return this.userService.findOne(id);
-  }
-
-  @Patch(ROUTES.USER.UPDATE)
-  @UseGuards(JwtAuthGuard, SelfGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Update user' })
-  @UseInterceptors(FileInterceptor('image'))
-  update(
-    @Param('id') id: string,
-    @Body() updateUserDto: UpdateUserDto,
-    @UploadedFile() file?: Express.Multer.File,
-  ) {
-    return this.userService.update(id, updateUserDto, file);
-  }
-
-  @Delete(ROUTES.USER.DELETE)
-  @UseGuards(JwtAuthGuard, SelfGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Delete user' })
-  remove(@Param('id') id: string) {
-    return this.userService.remove(id);
-  }
-
+  // Keep the named routes above the ':id' routes, which would catch them.
   @Post(ROUTES.USER.CREATE_ENCRYPTION_KEY)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -110,5 +82,34 @@ export class UserController {
       body.salt,
       body.verifyToken,
     );
+  }
+
+  @Get(ROUTES.USER.GET_ONE)
+  @UseGuards(JwtAuthGuard, SelfGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get user by id' })
+  findOne(@Param('id') id: string) {
+    return this.userService.findOne(id);
+  }
+
+  @Patch(ROUTES.USER.UPDATE)
+  @UseGuards(JwtAuthGuard, SelfGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update user' })
+  @UseInterceptors(FileInterceptor('image'))
+  update(
+    @Param('id') id: string,
+    @Body() updateUserDto: UpdateUserDto,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.userService.update(id, updateUserDto, file);
+  }
+
+  @Delete(ROUTES.USER.DELETE)
+  @UseGuards(JwtAuthGuard, SelfGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete user' })
+  remove(@Param('id') id: string) {
+    return this.userService.remove(id);
   }
 }

@@ -1,6 +1,5 @@
 import { ROUTES } from '@shared/constants/routes';
-import { Card } from '@shared/types/card.types';
-import { User } from '@shared/types/user.types';
+import { ReencryptedCard, User } from '@shared/types/user.types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { axiosClient, generateLink } from '../services/client';
 import { CARD_QUERY_KEY } from './useCardQuery';
@@ -23,6 +22,13 @@ export const useGetUser = (id: string) => {
 		},
 		enabled: !!id,
 	});
+};
+
+export const fetchProfile = async () => {
+	const response = await axiosClient.get<User>(
+		generateLink({ route: [ROUTES.USER.BASE, ROUTES.USER.PROFILE] })
+	);
+	return response.data;
 };
 
 export const useUpdateUser = () => {
@@ -190,7 +196,7 @@ export const useUpdateEncryptionKey = () => {
 		}: {
 			salt: string;
 			verifyToken: string;
-			cards: Card[];
+			cards: ReencryptedCard[];
 		}) => {
 			const response = await axiosClient.patch(
 				generateLink({

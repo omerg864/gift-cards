@@ -95,6 +95,10 @@ HOST_ADDRESS=http://localhost:5000
 ADMIN_EMAIL=your_email_address
 ```
 
+Changing or resetting the encryption key uses a MongoDB transaction, so the
+database must be a replica set. Atlas always is; start a local `mongod` with
+`--replSet`.
+
 ### Client (`/client/.env`)
 
 ```env

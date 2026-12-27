@@ -1,14 +1,41 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import { v4 as uuid } from 'uuid';
-import { Card } from '../../../../shared/types/card.types';
-import { User } from '../../../../shared/types/user.types';
+import { ReencryptedCard, User } from '../../../../shared/types/user.types';
 import { CloudinaryService } from '../../lib/cloudinary/cloudinary.service';
 import { CardDocument, CardModel } from '../card/schemas/card.schema';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserDocument, UserModel } from './schemas/user.schema';
+
+const ENCRYPTED_FIELDS = ['cardNumber', 'cvv'] as const;
+
+// True when the request has exactly the user's encrypted cards, each with exactly
+// the encrypted fields that are saved for it.
+function matchesSavedCards(
+  saved: CardDocument[],
+  sent: ReencryptedCard[],
+): boolean {
+  const encrypted = saved.filter((card) =>
+    ENCRYPTED_FIELDS.some((field) => card[field]),
+  );
+  const sentById = new Map(sent.map((card) => [card.id, card]));
+  return (
+    sent.length === encrypted.length &&
+    encrypted.every((card) => {
+      const match = sentById.get(card._id.toString());
+      return (
+        !!match &&
+        ENCRYPTED_FIELDS.every((field) => !card[field] === !match[field])
+      );
+    })
+  );
+}
 
 @Injectable()
 export class UserService {
@@ -86,49 +113,62 @@ export class UserService {
     id: string,
     salt: string,
     verifyToken: string,
-    cards: Card[],
+    cards: ReencryptedCard[],
   ) {
-    await this.userModel
-      .findByIdAndUpdate(id, { salt, verifyToken }, { new: true })
-      .exec();
-
-    const updatePromises = cards.map((card) => {
-      const { id, ...updateData } = card;
-      if (!id) return Promise.resolve();
-      return this.cardModel
-        .findByIdAndUpdate(id, updateData, { new: true })
-        .exec();
+    return this.saveKeyWithCards(id, salt, verifyToken, async (session) => {
+      const saved = await this.cardModel.find({ user: id }, null, { session });
+      if (!matchesSavedCards(saved, cards)) {
+        throw new ConflictException(
+          'The cards do not match the saved cards. Reload and try again.',
+        );
+      }
+      await this.cardModel.bulkWrite(
+        cards.map((card) => ({
+          updateOne: {
+            filter: { _id: new Types.ObjectId(card.id), user: id },
+            update: {
+              $set: Object.fromEntries(
+                ENCRYPTED_FIELDS.filter((field) => card[field]).map((field) => [
+                  field,
+                  card[field],
+                ]),
+              ),
+            },
+          },
+        })),
+        { session },
+      );
     });
-
-    const updatedCards = await Promise.all(updatePromises);
-    return { success: true, cards: updatedCards };
   }
 
   async resetEncryptionKey(id: string, salt: string, verifyToken: string) {
-    // 1. Update user
-    await this.userModel
-      .findByIdAndUpdate(id, { salt, verifyToken }, { new: true })
-      .exec();
-
-    // 2. Find all user cards
-    const userCards = await this.cardModel.find({ user: id });
-
-    // 3. Clear sensitive fields
-    const updatePromises = userCards.map((card) => {
-      return this.cardModel
-        .findByIdAndUpdate(
-          card._id,
-          {
-            cvv: null,
-            last4: null,
-            cardNumber: null,
-          },
-          { new: true },
-        )
-        .exec();
+    return this.saveKeyWithCards(id, salt, verifyToken, async (session) => {
+      await this.cardModel.updateMany(
+        { user: id },
+        { cvv: null, last4: null, cardNumber: null },
+        { session },
+      );
     });
+  }
 
-    const updatedCards = await Promise.all(updatePromises);
-    return { success: true, cards: updatedCards };
+  // One transaction, because cards cannot be read with another key's salt:
+  // the key and the cards are saved together or not at all.
+  private async saveKeyWithCards(
+    id: string,
+    salt: string,
+    verifyToken: string,
+    updateCards: (session: ClientSession) => Promise<void>,
+  ) {
+    return this.userModel.db.transaction(async (session) => {
+      const user = await this.userModel.findByIdAndUpdate(
+        id,
+        { salt, verifyToken },
+        { session },
+      );
+      if (!user) throw new NotFoundException('User not found');
+      await updateCards(session);
+      const cards = await this.cardModel.find({ user: id }, null, { session });
+      return { success: true, cards };
+    });
   }
 }
