@@ -24,10 +24,6 @@ export class UserService {
     return createdUser.save();
   }
 
-  async findAll(): Promise<UserDocument[]> {
-    return this.userModel.find().exec();
-  }
-
   async findOne(id: string): Promise<UserDocument | null> {
     return this.userModel.findById(id).exec();
   }
@@ -50,6 +46,10 @@ export class UserService {
     const user = await this.userModel.findById(id);
     if (!user) return null;
 
+    const changes: { name?: string; image?: string | null } = {
+      name: updateUserDto.name,
+    };
+
     if (file) {
       if (user.image) {
         await this.cloudinaryService.deleteImage(user.image);
@@ -59,19 +59,17 @@ export class UserService {
         `${this.configService.get<string>('CLOUDINARY_BASE_FOLDER')}/users`,
         uuid(),
       );
-      updateUserDto.image = publicId;
+      changes.image = publicId;
     }
 
     if (updateUserDto.deleteImage && updateUserDto.deleteImage === true) {
       if (user.image) {
         await this.cloudinaryService.deleteImage(user.image);
       }
-      updateUserDto.image = null;
+      changes.image = null;
     }
 
-    return this.userModel
-      .findByIdAndUpdate(id, updateUserDto, { new: true })
-      .exec();
+    return this.userModel.findByIdAndUpdate(id, changes, { new: true }).exec();
   }
 
   async remove(id: string): Promise<UserDocument | null> {

@@ -38,10 +38,10 @@ export const LoginUserSchema = z.object({
   device: DeviceSchema,
 });
 
+// Not the email: whoever can change it can also reset the password.
+// Not the image: it is uploaded as a file, and the server chooses its address.
 export const UpdateUserSchema = preprocessJson(UserSchema.pick({
   name: true,
-  email: true,
-  image: true,
 }).partial());
 
 export const UpdateEncryptionKeySchema = UserSchema.pick({

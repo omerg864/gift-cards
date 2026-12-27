@@ -11,12 +11,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ROUTES } from '../../../../shared/constants/routes';
 import { User as UserType } from '../../../../shared/types/user.types';
 import { User } from '../../lib/common/decorators/user.decorator';
 import { JwtAuthGuard } from '../../lib/common/guards/jwt-auth.guard';
-import { CreateUserDto } from './dto/create-user.dto';
+import { SelfGuard } from '../../lib/common/guards/self.guard';
 import {
   ResetEncryptionKeyDto,
   UpdateEncryptionKeyDto,
@@ -37,30 +37,17 @@ export class UserController {
     return this.userService.findById(user.id);
   }
 
-  @Post()
-  @ApiOperation({ summary: 'Create user' })
-  @ApiBody({ type: CreateUserDto })
-  create(@Body() createUserDto: CreateUserDto) {
-    return this.userService.create({
-      ...createUserDto,
-      isVerified: false,
-      admin: false,
-    });
-  }
-
-  @Get(ROUTES.USER.GET_ALL)
-  @ApiOperation({ summary: 'Get all users' })
-  findAll() {
-    return this.userService.findAll();
-  }
-
   @Get(ROUTES.USER.GET_ONE)
+  @UseGuards(JwtAuthGuard, SelfGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get user by id' })
   findOne(@Param('id') id: string) {
     return this.userService.findOne(id);
   }
 
   @Patch(ROUTES.USER.UPDATE)
+  @UseGuards(JwtAuthGuard, SelfGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Update user' })
   @UseInterceptors(FileInterceptor('image'))
   update(
@@ -72,6 +59,8 @@ export class UserController {
   }
 
   @Delete(ROUTES.USER.DELETE)
+  @UseGuards(JwtAuthGuard, SelfGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete user' })
   remove(@Param('id') id: string) {
     return this.userService.remove(id);

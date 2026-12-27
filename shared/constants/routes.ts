@@ -20,7 +20,6 @@ export const ROUTES = {
 		UPDATE: '/:id',
 		DELETE: '/:id',
 		GET_ONE: '/:id',
-		GET_ALL: '/',
 		CREATE_ENCRYPTION_KEY: '/encryption-key',
 		RESET_ENCRYPTION_KEY: '/reset-encryption-key',
 		CHANGE_ENCRYPTION_KEY: '/change-encryption-key',
