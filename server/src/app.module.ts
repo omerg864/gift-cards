@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from './app/auth/auth.module';
 import { CardModule } from './app/card/card.module';
+import { HealthModule } from './app/health/health.module';
 import { JobsModule } from './app/jobs/jobs.module';
 import { ScrapingModule } from './app/scraping/scraping.module';
 import { SettingsModule } from './app/settings/settings.module';
@@ -30,6 +31,7 @@ import configuration from './config/configuration';
     AuthModule,
     ScrapingModule,
     JobsModule,
+    HealthModule,
   ],
 })
 export class AppModule {}
