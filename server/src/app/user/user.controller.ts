@@ -13,37 +13,43 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ROUTES } from '../../../../shared/constants/routes';
-import { User as UserType } from '../../../../shared/types/user.types';
 import { User } from '../../lib/common/decorators/user.decorator';
-import { JwtAuthGuard } from '../../lib/common/guards/jwt-auth.guard';
 import { SelfGuard } from '../../lib/common/guards/self.guard';
+import { LoggedIn, OnlyTheUser, type LoggedInUser } from '../auth/vidar';
 import {
   ResetEncryptionKeyDto,
   SetEncryptionKeyDto,
   UpdateEncryptionKeyDto,
 } from './dto/encryption.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { AccountService } from './account.service';
 import { UserService } from './user.service';
 
 @ApiTags('User')
 @Controller(ROUTES.USER.BASE)
 export class UserController {
-  constructor(private readonly userService: UserService) {}
+  constructor(
+    private readonly userService: UserService,
+    private readonly accounts: AccountService,
+  ) {}
 
   @Get(ROUTES.USER.PROFILE)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(LoggedIn)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current user profile' })
-  async getProfile(@User() user: UserType) {
+  async getProfile(@User() user: LoggedInUser) {
     return this.userService.findById(user.id);
   }
 
   // Keep the named routes above the ':id' routes, which would catch them.
   @Post(ROUTES.USER.CREATE_ENCRYPTION_KEY)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(LoggedIn, OnlyTheUser)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Set encryption key' })
-  setEncryptionKey(@User() user: UserType, @Body() body: SetEncryptionKeyDto) {
+  setEncryptionKey(
+    @User() user: LoggedInUser,
+    @Body() body: SetEncryptionKeyDto,
+  ) {
     return this.userService.setEncryptionKey(
       user.id,
       body.salt,
@@ -52,11 +58,11 @@ export class UserController {
   }
 
   @Patch(ROUTES.USER.CHANGE_ENCRYPTION_KEY)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(LoggedIn, OnlyTheUser)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update encryption key' })
   updateEncryptionKey(
-    @User() user: UserType,
+    @User() user: LoggedInUser,
     @Body() body: UpdateEncryptionKeyDto,
   ) {
     return this.userService.updateEncryptionKey(
@@ -68,11 +74,11 @@ export class UserController {
   }
 
   @Patch(ROUTES.USER.RESET_ENCRYPTION_KEY)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(LoggedIn, OnlyTheUser)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Reset encryption key' })
   resetEncryptionKey(
-    @User() user: UserType,
+    @User() user: LoggedInUser,
     @Body() body: ResetEncryptionKeyDto,
   ) {
     return this.userService.resetEncryptionKey(
@@ -83,7 +89,7 @@ export class UserController {
   }
 
   @Get(ROUTES.USER.GET_ONE)
-  @UseGuards(JwtAuthGuard, SelfGuard)
+  @UseGuards(LoggedIn, SelfGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get user by id' })
   findOne(@Param('id') id: string) {
@@ -91,7 +97,7 @@ export class UserController {
   }
 
   @Patch(ROUTES.USER.UPDATE)
-  @UseGuards(JwtAuthGuard, SelfGuard)
+  @UseGuards(LoggedIn, SelfGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update user' })
   @UseInterceptors(FileInterceptor('image'))
@@ -104,10 +110,10 @@ export class UserController {
   }
 
   @Delete(ROUTES.USER.DELETE)
-  @UseGuards(JwtAuthGuard, SelfGuard)
+  @UseGuards(LoggedIn, SelfGuard, OnlyTheUser)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete user' })
   remove(@Param('id') id: string) {
-    return this.userService.remove(id);
+    return this.accounts.remove(id.toString());
   }
 }

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { Model } from 'mongoose';
 import { Card } from '../../../../shared/types/card.types';
-import { UserDocument } from '../user/schemas/user.schema';
+import { dayOf } from '../../lib/utils/date.utils';
 import { CardDocument, CardModel } from './schemas/card.schema';
 
 @Injectable()
@@ -24,29 +24,24 @@ export class CardService {
     return this.cardModel.findById(id).exec();
   }
 
-  async findBetweenDates(
-    startDate: Date,
-    endDate: Date,
-    query: FilterQuery<CardDocument> = {},
-  ): Promise<(CardDocument & { user: UserDocument })[]> {
-    return this.cardModel
-      .find<CardDocument & { user: UserDocument }>({
-        expiry: {
-          $gte: startDate,
-          $lte: endDate,
-        },
-        ...query,
-      })
-      .populate('user');
-  }
-
   async update(
     id: string,
     updatedCard: Partial<Card>,
   ): Promise<CardDocument | null> {
+    const before = await this.cardModel.findById(id).lean();
+    // With another date, the card gets its reminders again.
+    const moved =
+      updatedCard.expiry && dayOf(updatedCard.expiry) !== dayOf(before?.expiry);
+    const reminders = moved
+      ? { notified1Month: false, notified2Month: false }
+      : {};
     return this.cardModel
-      .findByIdAndUpdate(id, updatedCard, { new: true })
+      .findByIdAndUpdate(id, { ...updatedCard, ...reminders }, { new: true })
       .exec();
+  }
+
+  async removeAllOf(userId: string): Promise<void> {
+    await this.cardModel.deleteMany({ user: userId }).exec();
   }
 
   async remove(id: string): Promise<CardDocument | null> {

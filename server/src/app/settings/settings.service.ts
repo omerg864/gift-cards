@@ -38,6 +38,10 @@ export class SettingsService {
     return this.settingsModel.findByIdAndDelete(id).exec();
   }
 
+  async removeAllOf(userId: string): Promise<void> {
+    await this.settingsModel.deleteMany({ user: userId }).exec();
+  }
+
   async findByUser(userId: string): Promise<SettingsDocument | null> {
     return await this.settingsModel.findOne({ user: userId }).exec();
   }

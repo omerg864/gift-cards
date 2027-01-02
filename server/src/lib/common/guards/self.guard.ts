@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 
-/** Only lets users reach their own account: `:id` must be theirs. Goes after JwtAuthGuard. */
+/** Only lets users reach their own account: `:id` must be theirs. Goes after LoggedIn. */
 @Injectable()
 export class SelfGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {

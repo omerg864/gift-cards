@@ -1,17 +1,13 @@
 import { INestApplication } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
-import cookieParser from 'cookie-parser';
-import * as jwt from 'jsonwebtoken';
 import { ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
-import { COOKIE_NAMES } from '../../lib/constants';
-import { JwtStrategy } from '../auth/jwt.strategy';
+import { AS_USER, believesHeader } from '../../../test/as-user';
+import { LoggedIn } from '../auth/vidar';
+import { AccountService } from './account.service';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
 
-const JWT_SECRET = 'only-for-tests';
 const OWNER = '64b000000000000000000001';
 const OTHER = '64b000000000000000000002';
 
@@ -31,22 +27,20 @@ describe('user routes', () => {
     resetEncryptionKey: jest.fn(),
   };
 
-  const cookie = (id: string, secret = JWT_SECRET) =>
-    `${COOKIE_NAMES.ACCESS_TOKEN}=${jwt.sign({ id }, secret, { expiresIn: '1h' })}`;
   const http = () => request(app.getHttpServer());
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      imports: [PassportModule],
       controllers: [UserController],
       providers: [
-        JwtStrategy,
         { provide: UserService, useValue: users },
-        { provide: ConfigService, useValue: { get: () => JWT_SECRET } },
+        { provide: AccountService, useValue: users },
       ],
-    }).compile();
+    })
+      .overrideGuard(LoggedIn)
+      .useValue(believesHeader)
+      .compile();
     app = module.createNestApplication();
-    app.use(cookieParser());
     app.useGlobalPipes(new ZodValidationPipe());
     await app.init();
   });
@@ -76,26 +70,18 @@ describe('user routes', () => {
       expect(users.update).not.toHaveBeenCalled();
       expect(users.remove).not.toHaveBeenCalled();
     });
-
-    it('refuses a token signed with another secret', async () => {
-      await http()
-        .delete(`/api/user/${OWNER}`)
-        .set('Cookie', cookie(OWNER, 'another-secret'))
-        .expect(401);
-      expect(users.remove).not.toHaveBeenCalled();
-    });
   });
 
   describe('logged in as someone else', () => {
     it('does not show, change or delete another user', async () => {
-      const as = cookie(OTHER);
-      await http().get(`/api/user/${OWNER}`).set('Cookie', as).expect(403);
+      const as = OTHER;
+      await http().get(`/api/user/${OWNER}`).set(AS_USER, as).expect(403);
       await http()
         .patch(`/api/user/${OWNER}`)
-        .set('Cookie', as)
+        .set(AS_USER, as)
         .send({ name: 'x' })
         .expect(403);
-      await http().delete(`/api/user/${OWNER}`).set('Cookie', as).expect(403);
+      await http().delete(`/api/user/${OWNER}`).set(AS_USER, as).expect(403);
       expect(users.update).not.toHaveBeenCalled();
       expect(users.remove).not.toHaveBeenCalled();
     });
@@ -103,11 +89,11 @@ describe('user routes', () => {
 
   describe('logged in as the user', () => {
     it('shows, changes and deletes their own account', async () => {
-      const as = cookie(OWNER);
-      await http().get(`/api/user/${OWNER}`).set('Cookie', as).expect(200);
+      const as = OWNER;
+      await http().get(`/api/user/${OWNER}`).set(AS_USER, as).expect(200);
       await http()
         .patch(`/api/user/${OWNER}`)
-        .set('Cookie', as)
+        .set(AS_USER, as)
         .field('name', 'New name')
         .expect(200);
       expect(users.update).toHaveBeenCalledWith(
@@ -115,14 +101,14 @@ describe('user routes', () => {
         { name: 'New name' },
         undefined,
       );
-      await http().delete(`/api/user/${OWNER}`).set('Cookie', as).expect(200);
+      await http().delete(`/api/user/${OWNER}`).set(AS_USER, as).expect(200);
       expect(users.remove).toHaveBeenCalledWith(OWNER);
     });
 
     it('accepts a new picture as a file', async () => {
       await http()
         .patch(`/api/user/${OWNER}`)
-        .set('Cookie', cookie(OWNER))
+        .set(AS_USER, OWNER)
         .field('name', 'Same')
         .attach('image', Buffer.from('picture'), 'me.png')
         .expect(200);
@@ -138,7 +124,7 @@ describe('user routes', () => {
     it('ignores an email, a picture address, and anything else but the name', async () => {
       await http()
         .patch(`/api/user/${OWNER}`)
-        .set('Cookie', cookie(OWNER))
+        .set(AS_USER, OWNER)
         .send({
           name: 'Same',
           email: 'new@example.com',

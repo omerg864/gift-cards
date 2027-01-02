@@ -157,6 +157,11 @@ export class SupplierService {
     return this.supplierModel.findByIdAndDelete(id).exec();
   }
 
+  async removeAllOf(userId: string): Promise<void> {
+    const own = await this.supplierModel.find({ user: userId }, '_id').exec();
+    for (const { _id } of own) await this.remove(_id.toString());
+  }
+
   async upsertMany(suppliers: Partial<SupplierModel>[]): Promise<void> {
     for (const supplier of suppliers) {
       if (!supplier.name) continue;

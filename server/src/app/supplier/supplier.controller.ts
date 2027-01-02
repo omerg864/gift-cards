@@ -14,20 +14,23 @@ import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ROUTES } from '../../../../shared/constants/routes';
-import { User as UserType } from '../../../../shared/types/user.types';
 import { CheckOwnership } from '../../lib/common/decorators/check-ownership.decorator';
 import { User } from '../../lib/common/decorators/user.decorator';
-import { JwtAuthGuard } from '../../lib/common/guards/jwt-auth.guard';
 import { OwnershipGuard } from '../../lib/common/guards/ownership.guard';
+import { LoggedIn, type LoggedInUser } from '../auth/vidar';
+import { EventsService } from '../events/events.service';
 import { CreateSupplierDto, UpdateSupplierDto } from './dto/supplier.dto';
 import { SupplierService } from './supplier.service';
 
 @ApiTags('Supplier')
 @Controller(ROUTES.SUPPLIER.BASE)
-@UseGuards(JwtAuthGuard, OwnershipGuard)
+@UseGuards(LoggedIn, OwnershipGuard)
 @ApiBearerAuth()
 export class SupplierController {
-  constructor(private readonly supplierService: SupplierService) {}
+  constructor(
+    private readonly supplierService: SupplierService,
+    private readonly events: EventsService,
+  ) {}
 
   @Post(ROUTES.SUPPLIER.CREATE)
   @ApiOperation({ summary: 'Create supplier' })
@@ -37,21 +40,27 @@ export class SupplierController {
       { name: 'stores_images', maxCount: 100 },
     ]),
   )
-  create(
+  async create(
     @Body() createSupplierDto: CreateSupplierDto,
-    @User() user: UserType,
+    @User() user: LoggedInUser,
     @UploadedFiles()
     files: {
       supplier?: Express.Multer.File[];
       stores_images?: Express.Multer.File[];
     },
   ) {
-    return this.supplierService.create(createSupplierDto, files, user.id);
+    const saved = await this.supplierService.create(
+      createSupplierDto,
+      files,
+      user.id,
+    );
+    await this.events.supplierCreated(user, saved._id.toString());
+    return saved;
   }
 
   @Get(ROUTES.SUPPLIER.GET_ALL)
   @ApiOperation({ summary: 'Get all suppliers' })
-  findAll(@User() user: UserType) {
+  findAll(@User() user: LoggedInUser) {
     return this.supplierService.findAll(user.id);
   }
 

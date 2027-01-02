@@ -1,19 +1,26 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { ApiKeyGuard } from '../../lib/common/guards/api-key.guard';
 import { JobsService } from './jobs.service';
+import { RemindersService } from './reminders.service';
 
 @ApiTags('Jobs')
 @ApiSecurity('api-key')
 @Controller('/api/jobs')
 @UseGuards(ApiKeyGuard)
 export class JobsController {
-  constructor(private readonly jobsService: JobsService) {}
+  constructor(
+    private readonly jobsService: JobsService,
+    private readonly reminders: RemindersService,
+  ) {}
 
   @Get('/monthly-email')
-  @ApiOperation({ summary: 'Trigger monthly email notifications' })
-  async triggerMonthlyEmails() {
-    return this.jobsService.sendMonthlyNotifications();
+  @ApiOperation({
+    summary:
+      'Remind users of cards that expire soon. With ?check=true, only count them',
+  })
+  async sendReminders(@Query('check') check?: string) {
+    return check === undefined ? this.reminders.send() : this.reminders.count();
   }
 
   @Get('/scrape-providers')

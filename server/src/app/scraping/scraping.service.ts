@@ -1,12 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { load } from 'cheerio';
 import * as randomUseragent from 'random-useragent';
 import { v4 as uuidv4 } from 'uuid';
 import { getDarkerColor } from '../../lib/colors';
-import { EMAIL_SUBJECTS } from '../email/constants';
-import { EmailService } from '../email/email.service';
 import { SupplierModel } from '../supplier/schemas/supplier.schema';
 import { SupplierService } from '../supplier/supplier.service';
 import {
@@ -28,6 +25,7 @@ interface CachedResult {
   expires: number;
 }
 
+/** Each `scrape` gives the names of the lists it could not update. */
 @Injectable()
 export class ScrapingService {
   private readonly logger = new Logger(ScrapingService.name);
@@ -35,35 +33,7 @@ export class ScrapingService {
   private readonly defaultUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36';
 
-  constructor(
-    private readonly supplierService: SupplierService,
-    private readonly emailService: EmailService,
-    private readonly configService: ConfigService,
-  ) {}
-
-  private async sendAdminErrorEmail(provider: string, error: any) {
-    const enableAdminEmails = this.configService.get<boolean>(
-      'ENABLE_ADMIN_EMAILS',
-    );
-    if (!enableAdminEmails) return;
-
-    const adminEmail = this.configService.get<string>('ADMIN_EMAIL');
-    if (!adminEmail) {
-      this.logger.warn(
-        `Admin email not configured but admin notifications are enabled.`,
-      );
-      return;
-    }
-
-    await this.emailService.sendEmail(EMAIL_SUBJECTS.SCRAPE_ERROR, {
-      to: adminEmail,
-      template: EMAIL_SUBJECTS.SCRAPE_ERROR,
-      context: {
-        provider,
-        error: error instanceof Error ? error.message : JSON.stringify(error),
-      },
-    });
-  }
+  constructor(private readonly supplierService: SupplierService) {}
 
   private async fetchHtml(url: string, retryCount: number): Promise<string> {
     for (let i = 0; i < retryCount; i++) {
@@ -125,8 +95,9 @@ export class ScrapingService {
   }
 
   // --- BUYME SCRAPER ---
-  async scrapeBuyMe() {
+  async scrapeBuyMe(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
+    const failed: string[] = [];
     const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
 
     for (const giftCard of buyMeGiftCardsList) {
@@ -151,6 +122,8 @@ export class ScrapingService {
               phone: item.phone,
             }));
           }
+          // The site has probably changed. The list from before is better than none.
+          if (stores.length === 0) throw new Error('The list is empty');
           this.setCache(giftCard.url, stores, options.cacheTtl!);
         }
 
@@ -165,19 +138,20 @@ export class ScrapingService {
         });
       } catch (error) {
         this.logger.error(`Error scraping ${giftCard.name}`, error);
-        // await this.sendAdminErrorEmail(giftCard.name, error);
+        failed.push(giftCard.name);
       }
     }
 
     if (suppliers.length > 0) {
       await this.supplierService.upsertMany(suppliers as any);
     }
-    return suppliers;
+    return failed;
   }
 
   // --- LOVE CARD SCRAPER ---
-  async scrapeLoveCard() {
+  async scrapeLoveCard(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
+    const failed: string[] = [];
     const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
 
     for (const giftCard of loveCardGiftCardsList) {
@@ -211,6 +185,8 @@ export class ScrapingService {
             store_id: uuidv4(),
             name: store,
           }));
+          // The site has probably changed. The list from before is better than none.
+          if (stores.length === 0) throw new Error('The list is empty');
           this.setCache(giftCard.url, stores, options.cacheTtl!);
         }
 
@@ -225,19 +201,20 @@ export class ScrapingService {
         });
       } catch (error) {
         this.logger.error(`Error scraping ${giftCard.name}`, error);
-        // await this.sendAdminErrorEmail(giftCard.name, error);
+        failed.push(giftCard.name);
       }
     }
 
     if (suppliers.length > 0) {
       await this.supplierService.upsertMany(suppliers as any);
     }
-    return suppliers;
+    return failed;
   }
 
   // --- GOLD CARD ---
-  async scrapeTheGoldCard() {
+  async scrapeTheGoldCard(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
+    const failed: string[] = [];
     const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
 
     for (const giftCard of theGoldCardList) {
@@ -271,6 +248,8 @@ export class ScrapingService {
               phone: item.phone,
             }));
           }
+          // The site has probably changed. The list from before is better than none.
+          if (stores.length === 0) throw new Error('The list is empty');
           this.setCache(giftCard.url, stores, options.cacheTtl!);
         }
 
@@ -285,18 +264,19 @@ export class ScrapingService {
         });
       } catch (error) {
         this.logger.error(`Error scraping ${giftCard.name}`, error);
-        // await this.sendAdminErrorEmail(giftCard.name, error);
+        failed.push(giftCard.name);
       }
     }
     if (suppliers.length > 0) {
       await this.supplierService.upsertMany(suppliers as any);
     }
-    return suppliers;
+    return failed;
   }
 
   // --- NOFSHONIT ---
-  async scrapeNofshonit() {
+  async scrapeNofshonit(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
+    const failed: string[] = [];
     const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
 
     for (const giftCard of nofshonitCardsList) {
@@ -329,6 +309,8 @@ export class ScrapingService {
               businessFetched[item.storeName] = true;
             }
           }
+          // The site has probably changed. The list from before is better than none.
+          if (stores.length === 0) throw new Error('The list is empty');
           this.setCache(giftCard.url, stores, options.cacheTtl!);
         }
 
@@ -342,18 +324,19 @@ export class ScrapingService {
         });
       } catch (error) {
         this.logger.error(`Error scraping ${giftCard.name}`, error);
-        // await this.sendAdminErrorEmail(giftCard.name, error);
+        failed.push(giftCard.name);
       }
     }
     if (suppliers.length > 0) {
       await this.supplierService.upsertMany(suppliers as any);
     }
-    return suppliers;
+    return failed;
   }
 
   // --- DREAM CARD ---
-  async scrapeDreamCard() {
+  async scrapeDreamCard(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
+    const failed: string[] = [];
     const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
 
     for (const giftCard of dreamCardList) {
@@ -373,6 +356,8 @@ export class ScrapingService {
               stores.push({ name, image, store_id: uuidv4() });
             }
           });
+          // The site has probably changed. The list from before is better than none.
+          if (stores.length === 0) throw new Error('The list is empty');
           this.setCache(giftCard.url, stores, options.cacheTtl!);
         }
 
@@ -386,13 +371,13 @@ export class ScrapingService {
         });
       } catch (error) {
         this.logger.error(`Error scraping ${giftCard.name}`, error);
-        // await this.sendAdminErrorEmail(giftCard.name, error);
+        failed.push(giftCard.name);
       }
     }
     if (suppliers.length > 0) {
       await this.supplierService.upsertMany(suppliers as any);
     }
-    return suppliers;
+    return failed;
   }
 
   private async fetchPdf(url: string, retryCount: number): Promise<Buffer> {
@@ -415,8 +400,9 @@ export class ScrapingService {
     throw new Error(`Failed to fetch PDF from ${url}`);
   }
 
-  async scrapeMaxGiftCard() {
+  async scrapeMaxGiftCard(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
+    const failed: string[] = [];
     const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
 
     for (const giftCard of maxGiftCardList) {
@@ -517,6 +503,8 @@ export class ScrapingService {
             { name: 'הבורסה לתכשיטים' },
             { name: 'מוצצים' },
           ].map((s) => ({ ...s, store_id: uuidv4(), image: '' }));
+          // The site has probably changed. The list from before is better than none.
+          if (stores.length === 0) throw new Error('The list is empty');
           this.setCache(giftCard.url, stores, options.cacheTtl!);
         }
 
@@ -530,18 +518,18 @@ export class ScrapingService {
         });
       } catch (error) {
         this.logger.error(`Error scraping ${giftCard.name}`, error);
-        // await this.sendAdminErrorEmail(giftCard.name, error);
+        failed.push(giftCard.name);
       }
     }
     if (suppliers.length > 0) {
       await this.supplierService.upsertMany(suppliers as any);
     }
-    return suppliers;
+    return failed;
   }
 
-  async scrapeAll() {
+  async scrapeAll(): Promise<string[]> {
     this.logger.log('Scraping all providers...');
-    await Promise.all([
+    const failed = await Promise.all([
       this.scrapeBuyMe(),
       this.scrapeLoveCard(),
       this.scrapeTheGoldCard(),
@@ -549,5 +537,6 @@ export class ScrapingService {
       this.scrapeDreamCard(),
       this.scrapeMaxGiftCard(),
     ]);
+    return failed.flat();
   }
 }

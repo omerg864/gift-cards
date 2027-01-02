@@ -1,23 +1,19 @@
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
-import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
-import cookieParser from 'cookie-parser';
-import * as jwt from 'jsonwebtoken';
 import { Connection, Types } from 'mongoose';
 import { ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
+import { AS_USER, believesHeader } from '../../../test/as-user';
 import { hasMongod, startMongo, TestMongo } from '../../../test/start-mongo';
 import { CloudinaryService } from '../../lib/cloudinary/cloudinary.service';
-import { COOKIE_NAMES } from '../../lib/constants';
-import { JwtStrategy } from '../auth/jwt.strategy';
+import { LoggedIn } from '../auth/vidar';
 import { CardModel, CardSchema } from '../card/schemas/card.schema';
+import { AccountService } from './account.service';
 import { UserModel, UserSchema } from './schemas/user.schema';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
-
-const JWT_SECRET = 'only-for-tests';
 
 (hasMongod ? describe : describe.skip)('encryption key', () => {
   let app: INestApplication;
@@ -48,10 +44,7 @@ const JWT_SECRET = 'only-for-tests';
   ) =>
     request(app.getHttpServer())
       [method](`/api/user/${route}`)
-      .set(
-        'Cookie',
-        `${COOKIE_NAMES.ACCESS_TOKEN}=${jwt.sign({ id: owner.toString() }, JWT_SECRET)}`,
-      )
+      .set(AS_USER, owner.toString())
       .send(body);
   const change = (cards: unknown, extra = {}) =>
     send('change-encryption-key', {
@@ -89,7 +82,6 @@ const JWT_SECRET = 'only-for-tests';
     mongo = await startMongo();
     const module = await Test.createTestingModule({
       imports: [
-        PassportModule,
         MongooseModule.forRoot(mongo.uri),
         MongooseModule.forFeature([
           { name: UserModel.name, schema: UserSchema },
@@ -98,15 +90,17 @@ const JWT_SECRET = 'only-for-tests';
       ],
       controllers: [UserController],
       providers: [
-        JwtStrategy,
         UserService,
         { provide: CloudinaryService, useValue: {} },
-        { provide: ConfigService, useValue: { get: () => JWT_SECRET } },
+        { provide: ConfigService, useValue: {} },
+        { provide: AccountService, useValue: {} },
       ],
-    }).compile();
+    })
+      .overrideGuard(LoggedIn)
+      .useValue(believesHeader)
+      .compile();
     app = module.createNestApplication();
     app.useLogger(false);
-    app.use(cookieParser());
     app.useGlobalPipes(new ZodValidationPipe());
     await app.init();
     db = app.get<Connection>(getConnectionToken());

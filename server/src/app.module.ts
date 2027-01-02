@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
-import { AuthModule } from './app/auth/auth.module';
 import { CardModule } from './app/card/card.module';
+import { EventsModule } from './app/events/events.module';
 import { HealthModule } from './app/health/health.module';
 import { JobsModule } from './app/jobs/jobs.module';
+import { MessagesModule } from './app/messages/messages.module';
 import { ScrapingModule } from './app/scraping/scraping.module';
 import { SettingsModule } from './app/settings/settings.module';
 import { SupplierModule } from './app/supplier/supplier.module';
@@ -24,11 +25,12 @@ import configuration from './config/configuration';
       }),
       inject: [ConfigService],
     }),
+    EventsModule,
+    MessagesModule,
     UserModule,
     CardModule,
     SupplierModule,
     SettingsModule,
-    AuthModule,
     ScrapingModule,
     JobsModule,
     HealthModule,

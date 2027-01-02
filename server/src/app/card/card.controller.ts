@@ -15,23 +15,24 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ROUTES } from '../../../../shared/constants/routes';
 import { Card } from '../../../../shared/types/card.types';
-import { User as UserType } from '../../../../shared/types/user.types';
 import { CheckOwnership } from '../../lib/common/decorators/check-ownership.decorator';
 import { User } from '../../lib/common/decorators/user.decorator';
-import { JwtAuthGuard } from '../../lib/common/guards/jwt-auth.guard';
 import { OwnershipGuard } from '../../lib/common/guards/ownership.guard';
+import { LoggedIn, type LoggedInUser } from '../auth/vidar';
+import { EventsService } from '../events/events.service';
 import { SupplierService } from '../supplier/supplier.service';
 import { CardService } from './card.service';
 import { CreateCardDto, UpdateCardDto } from './dto/card.dto';
 
 @ApiTags('Card')
 @Controller(ROUTES.CARD.BASE)
-@UseGuards(JwtAuthGuard, OwnershipGuard)
+@UseGuards(LoggedIn, OwnershipGuard)
 @ApiBearerAuth()
 export class CardController {
   constructor(
     private readonly cardService: CardService,
     private readonly supplierService: SupplierService,
+    private readonly events: EventsService,
   ) {}
 
   @Post(ROUTES.CARD.CREATE)
@@ -40,27 +41,28 @@ export class CardController {
   @UseInterceptors(FileInterceptor('supplier'))
   async create(
     @Body() createCardDto: CreateCardDto,
-    @User() user: UserType,
+    @User() user: LoggedInUser,
     @UploadedFile() supplierFile?: Express.Multer.File,
   ) {
     const { supplier, card } = createCardDto;
     const newCard = { ...card, user: user.id };
     if (supplier) {
       const newSupplier = await this.supplierService.create(
-        {
-          ...supplier,
-          user: user.id,
-        },
+        supplier,
         supplierFile ? { supplier: [supplierFile] } : undefined,
+        user.id,
       );
+      await this.events.supplierCreated(user, newSupplier._id.toString());
       newCard.supplier = newSupplier._id.toString();
     }
-    return this.cardService.create(newCard as Card);
+    const saved = await this.cardService.create(newCard as Card);
+    await this.events.cardCreated(user, saved._id.toString());
+    return saved;
   }
 
   @Get(ROUTES.CARD.GET_ALL)
   @ApiOperation({ summary: 'Get all cards' })
-  findAll(@User() user: UserType) {
+  findAll(@User() user: LoggedInUser) {
     return this.cardService.findAll(user.id);
   }
 
@@ -78,7 +80,7 @@ export class CardController {
   @UseInterceptors(FileInterceptor('supplier'))
   async update(
     @Param('id', ParseObjectIdPipe) id: string,
-    @User() user: UserType,
+    @User() user: LoggedInUser,
     @Body() updateCardDto: UpdateCardDto,
     @UploadedFile() supplierFile?: Express.Multer.File,
   ) {
@@ -86,21 +88,27 @@ export class CardController {
     const updatedCard = { ...card };
     if (supplier) {
       const newSupplier = await this.supplierService.create(
-        {
-          ...supplier,
-          user: user.id,
-        },
+        supplier,
         supplierFile ? { supplier: [supplierFile] } : undefined,
+        user.id,
       );
+      await this.events.supplierCreated(user, newSupplier._id.toString());
       updatedCard.supplier = newSupplier._id.toString();
     }
-    return this.cardService.update(id, updatedCard as Card);
+    const saved = await this.cardService.update(id, updatedCard as Card);
+    if (saved) await this.events.cardUpdated(user, saved._id.toString());
+    return saved;
   }
 
   @Delete(ROUTES.CARD.DELETE)
   @ApiOperation({ summary: 'Delete card' })
   @CheckOwnership({ service: CardService, resourceName: 'card' })
-  remove(@Param('id', ParseObjectIdPipe) id: string) {
-    return this.cardService.remove(id);
+  async remove(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @User() user: LoggedInUser,
+  ) {
+    const removed = await this.cardService.remove(id);
+    if (removed) await this.events.cardDeleted(user, removed._id.toString());
+    return removed;
   }
 }

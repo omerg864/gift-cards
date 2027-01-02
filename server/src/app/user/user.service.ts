@@ -5,10 +5,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { escapeRegExp } from 'lodash';
 import { ClientSession, Model, Types } from 'mongoose';
 import { v4 as uuid } from 'uuid';
-import { ReencryptedCard, User } from '../../../../shared/types/user.types';
+import { ReencryptedCard } from '../../../../shared/types/user.types';
 import { CloudinaryService } from '../../lib/cloudinary/cloudinary.service';
 import { CardDocument, CardModel } from '../card/schemas/card.schema';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -47,28 +46,12 @@ export class UserService {
     private readonly configService: ConfigService,
   ) {}
 
-  async create(user: Omit<User, 'id'>): Promise<UserDocument> {
-    const createdUser = new this.userModel(user);
-    return createdUser.save();
-  }
-
   async findOne(id: string): Promise<UserDocument | null> {
     return this.userModel.findById(id).exec();
   }
 
   async findById(id: string): Promise<UserDocument | null> {
     return this.userModel.findById(id).exec();
-  }
-
-  async findByEmail(email: string): Promise<UserDocument | null> {
-    if (typeof email !== 'string') return null;
-    // The whole address, as plain text: "ana@x.com" must never find "dana@x.com".
-    // Not $options: 'i', which also takes some other letters, such as the Kelvin sign, for a "k".
-    const address = escapeRegExp(email).replace(
-      /[a-z]/gi,
-      (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`,
-    );
-    return this.userModel.findOne({ email: { $regex: `^${address}$` } }).exec();
   }
 
   async update(
@@ -83,9 +66,12 @@ export class UserService {
       name: updateUserDto.name,
     };
 
+    // A picture from Google is an address, and not ours to delete.
+    const ours = user.image?.startsWith('http') ? undefined : user.image;
+
     if (file) {
-      if (user.image) {
-        await this.cloudinaryService.deleteImage(user.image);
+      if (ours) {
+        await this.cloudinaryService.deleteImage(ours);
       }
       const publicId = await this.cloudinaryService.uploadImage(
         file.buffer,
@@ -96,17 +82,13 @@ export class UserService {
     }
 
     if (updateUserDto.deleteImage && updateUserDto.deleteImage === true) {
-      if (user.image) {
-        await this.cloudinaryService.deleteImage(user.image);
+      if (ours) {
+        await this.cloudinaryService.deleteImage(ours);
       }
       changes.image = null;
     }
 
     return this.userModel.findByIdAndUpdate(id, changes, { new: true }).exec();
-  }
-
-  async remove(id: string): Promise<UserDocument | null> {
-    return this.userModel.findByIdAndDelete(id).exec();
   }
 
   async setEncryptionKey(id: string, salt: string, verifyToken: string) {
