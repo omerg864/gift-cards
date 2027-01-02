@@ -5,6 +5,7 @@ import {
   swishCardsList,
 } from '../src/app/scraping/constants';
 import { ScrapingService } from '../src/app/scraping/scraping.service';
+import { updateGoldCard } from '../src/gold-card';
 import { type StartedOnline, startOnline } from './start-online';
 
 let on: StartedOnline;
@@ -164,6 +165,32 @@ describe('the shop lists', () => {
     expect(await stores(first.name)).toHaveLength(1);
   });
 
+  it('leaves the gold card to its command, because its site answers only in Israel', async () => {
+    const asked: string[] = [];
+    answer = (url) => {
+      asked.push(url);
+      return new Error('down');
+    };
+    await on.job('scrape-providers').expect(200);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.join()).not.toContain('shufersal');
+    expect(on.google.slack).toHaveLength(1);
+    expect(on.google.slack[0]).not.toContain('תו הזהב');
+  });
+
+  it('says when the command could not read the gold card, and keeps its shops', async () => {
+    const before = [{ name: 'Old shop' }];
+    const suppliers = on.database.collection('suppliers');
+    await suppliers.updateOne(
+      { name: 'תו הזהב' },
+      { $set: { stores: before } },
+      { upsert: true },
+    );
+    answer = () => new Error('down');
+    expect(await updateGoldCard()).toBe(false);
+    expect(await names('תו הזהב')).toEqual(['Old shop']);
+  });
+
   it('gives up on a site that never answers, and still updates and reports', async () => {
     const service = on.app.get(ScrapingService);
     const before = service.patience;
@@ -247,7 +274,7 @@ describe('the shop lists', () => {
         },
       };
     };
-    await on.job('scrape/goldcard').expect(200);
+    expect(await updateGoldCard()).toBe(true);
     expect(asked).toEqual([
       'https://tavhazahav.shufersal.co.il/TavimApi/api/resource/tavzahav',
     ]);

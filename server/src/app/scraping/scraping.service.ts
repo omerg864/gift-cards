@@ -483,12 +483,12 @@ export class ScrapingService {
     return failed;
   }
 
+  /** All but the gold card, which has a command of its own: `npm run gold-card`. */
   async scrapeAll(): Promise<string[]> {
     this.logger.log('Scraping all providers...');
     const failed = await Promise.all([
       this.scrapeBuyMe(),
       this.scrapeLoveCard(),
-      this.scrapeTheGoldCard(),
       this.scrapeSwish(),
       this.scrapeDreamCard(),
       this.scrapeMaxGiftCard(),

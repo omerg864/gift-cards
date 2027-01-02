@@ -23,10 +23,6 @@ export class JobsService {
     return this.run('LoveCard', () => this.scraping.scrapeLoveCard());
   }
 
-  triggerGoldCardScraping() {
-    return this.run('TheGoldCard', () => this.scraping.scrapeTheGoldCard());
-  }
-
   triggerSwishScraping() {
     return this.run('Swish', () => this.scraping.scrapeSwish());
   }
