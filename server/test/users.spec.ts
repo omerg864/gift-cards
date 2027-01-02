@@ -92,6 +92,40 @@ it('keeps each user to their own cards and suppliers', async () => {
   await yossi.send('delete', `/card/${card.id}`).expect(403);
 });
 
+it('saves a card only with a supplier that its user can see', async () => {
+  const [owner, other] = [await on.newUser('owner'), await on.newUser('other')];
+  const shared = await on.newSharedSupplier();
+  const { body: own } = await owner
+    .send('post', '/supplier')
+    .send({ name: 'Mine', fromColor: '#000', toColor: '#fff' })
+    .expect(201);
+  const missing = new Types.ObjectId().toString();
+
+  const { body: card } = await other
+    .send('post', '/card')
+    .send(newCard(shared))
+    .expect(201);
+  await owner.send('post', '/card').send(newCard(own.id)).expect(201);
+  for (const supplier of [own.id, missing, 'not-an-id']) {
+    await other.send('post', '/card').send(newCard(supplier)).expect(400);
+    await other
+      .send('patch', `/card/${card.id}`)
+      .send(newCard(supplier))
+      .expect(400);
+  }
+  const { body: cards } = await other.send('get', '/card').expect(200);
+  expect(cards).toMatchObject([{ id: card.id, supplier: shared }]);
+
+  // A card whose supplier was deleted can still be changed.
+  await on.database
+    .collection('suppliers')
+    .deleteOne({ _id: new Types.ObjectId(shared) });
+  await other
+    .send('patch', `/card/${card.id}`)
+    .send(newCard(shared))
+    .expect(200);
+});
+
 it('keeps a supplier that was made together with a card for its owner only', async () => {
   const [dana, yossi] = [await on.newUser('dana3'), await on.newUser('yossi3')];
   await dana

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -54,6 +55,8 @@ export class CardController {
       );
       await this.events.supplierCreated(user, newSupplier._id.toString());
       newCard.supplier = newSupplier._id.toString();
+    } else if (card.supplier) {
+      await this.checkSupplier(card.supplier, user.id);
     }
     const saved = await this.cardService.create(newCard as Card);
     await this.events.cardCreated(user, saved._id.toString());
@@ -94,6 +97,12 @@ export class CardController {
       );
       await this.events.supplierCreated(user, newSupplier._id.toString());
       updatedCard.supplier = newSupplier._id.toString();
+    } else if (card.supplier) {
+      // The one from before may stay, also when it was deleted since.
+      const before = await this.cardService.findOne(id);
+      if (String(before?.supplier) !== card.supplier) {
+        await this.checkSupplier(card.supplier, user.id);
+      }
     }
     const saved = await this.cardService.update(id, updatedCard as Card);
     if (saved) await this.events.cardUpdated(user, saved._id.toString());
@@ -110,5 +119,11 @@ export class CardController {
     const removed = await this.cardService.remove(id);
     if (removed) await this.events.cardDeleted(user, removed._id.toString());
     return removed;
+  }
+
+  private async checkSupplier(id: string, userId: string): Promise<void> {
+    if (!(await this.supplierService.canUse(id, userId))) {
+      throw new BadRequestException('This supplier does not exist');
+    }
   }
 }

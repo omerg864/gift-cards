@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { isValidObjectId, Model } from 'mongoose';
 import { v4 as uuid } from 'uuid';
 import { Supplier } from '../../../../shared/types/supplier.types';
 import { CloudinaryService } from '../../lib/cloudinary/cloudinary.service';
@@ -90,6 +90,16 @@ export class SupplierService {
       .exec();
   }
 
+  /** Whether the user may choose this supplier for a card: it is shared, or their own. */
+  async canUse(id: string, userId: string): Promise<boolean> {
+    if (!isValidObjectId(id)) return false;
+    const found = await this.supplierModel.exists({
+      _id: id,
+      $or: [{ user: userId }, { user: null }],
+    });
+    return found !== null;
+  }
+
   async findOne(id: string): Promise<SupplierDocument | null> {
     return this.supplierModel.findById(id).exec();
   }
@@ -162,11 +172,12 @@ export class SupplierService {
     for (const { _id } of own) await this.remove(_id.toString());
   }
 
+  /** Updates the suppliers that everyone sees. A user's own one can have the same name, and stays as it is. */
   async upsertMany(suppliers: Partial<SupplierModel>[]): Promise<void> {
     for (const supplier of suppliers) {
       if (!supplier.name) continue;
       await this.supplierModel
-        .findOneAndUpdate({ name: supplier.name }, supplier, {
+        .findOneAndUpdate({ name: supplier.name, user: null }, supplier, {
           upsert: true,
           new: true,
         })

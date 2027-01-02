@@ -158,4 +158,32 @@ describe('the shop lists', () => {
       expect(on.google.slack[0]).toContain(name);
     expect(await stores(first.name)).toHaveLength(1);
   });
+
+  it("leaves a user's own supplier with the same name alone", async () => {
+    const user = await on.newUser('namesake');
+    const [{ name }] = buyMeGiftCardsList;
+    const suppliers = on.database.collection('suppliers');
+    await suppliers.deleteMany({ name });
+    const { body: own } = await user
+      .send('post', '/supplier')
+      .send({
+        name,
+        fromColor: '#123',
+        toColor: '#456',
+        stores: [{ name: 'My shop' }],
+      })
+      .expect(201);
+
+    answer = () => ({ brands: [{ id: '1', title: 'Shoes' }] });
+    for (const _ of [1, 2]) {
+      forget();
+      await on.job('scrape/buyme').expect(200);
+    }
+    expect((await user.send('get', `/supplier/${own.id}`)).body).toEqual(own);
+    // Everyone else gets the shared one, and only one of it.
+    const all = await suppliers.find({ name }).toArray();
+    expect(all).toHaveLength(2);
+    const shared = all.find(({ user }) => !user);
+    expect(shared?.stores).toMatchObject([{ name: 'Shoes' }]);
+  });
 });
