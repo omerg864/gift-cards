@@ -13,7 +13,9 @@ export function OdinBar() {
 	useEffect(() => {
 		if (!shown) return;
 		void reach(auth.getSession()).then(({ data }) => {
-			if (data) setEndsAt(new Date(data.session.expiresAt).getTime());
+			if (!data) return;
+			setEndsAt(new Date(data.session.expiresAt).getTime());
+			setNow(Date.now());
 		});
 		const timer = setInterval(() => setNow(Date.now()), 10_000);
 		return () => clearInterval(timer);
