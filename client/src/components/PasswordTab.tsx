@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'react-toastify';
 import { PASSWORD_RULE, password_regex } from '../lib/regex';
-import { auth, reach } from '../services/auth';
+import { auth } from '../services/auth';
 import { useAuthStore } from '../stores/useAuthStore';
 import Loading from './loading';
 import { Button } from './ui/button';
@@ -31,7 +31,7 @@ const PasswordTab = () => {
 	const { data: hasPassword = true, isPending: isAsking } = useQuery({
 		queryKey: ['has-password'],
 		queryFn: async () => {
-			const { data } = await reach(auth.listAccounts());
+			const { data } = await auth.listAccounts();
 			return data?.some(({ providerId }) => providerId === 'credential') ?? true;
 		},
 		staleTime: 0,
@@ -48,12 +48,10 @@ const PasswordTab = () => {
 			return;
 		}
 		setIsLoading(true);
-		const { error } = await reach(
-			auth.changePassword({
-				currentPassword: passwords.current,
-				newPassword: passwords.next,
-			})
-		);
+		const { error } = await auth.changePassword({
+			currentPassword: passwords.current,
+			newPassword: passwords.next,
+		});
 		setIsLoading(false);
 		if (error) {
 			toast.error(error.message || 'Could not change the password');
@@ -64,9 +62,7 @@ const PasswordTab = () => {
 	};
 
 	const sendLink = async () => {
-		const { error } = await reach(
-			auth.requestPasswordReset({ email: user!.email })
-		);
+		const { error } = await auth.requestPasswordReset({ email: user!.email });
 		if (error) toast.error(error.message || 'Could not send the link');
 		else toast.success(`We sent a link to ${user!.email}`);
 	};

@@ -18,7 +18,7 @@ import { CreditCard, Check, ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { email_regex } from '../lib/regex';
-import { auth, reach } from '../services/auth';
+import { auth } from '../services/auth';
 
 export default function ForgotPasswordPage() {
 	const [email, setEmail] = useState('');
@@ -35,7 +35,7 @@ export default function ForgotPasswordPage() {
 		}
 
 		setIsLoading(true);
-		const { error } = await reach(auth.requestPasswordReset({ email }));
+		const { error } = await auth.requestPasswordReset({ email });
 		setIsLoading(false);
 		if (error) toast.error(error.message || 'Could not send the link. Try again.');
 		else setSuccess(true);

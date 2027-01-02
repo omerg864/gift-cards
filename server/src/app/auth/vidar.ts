@@ -29,7 +29,6 @@ function createAuth(app: INestApplication) {
   const events = app.get(EventsService);
   const accounts = app.get(AccountService);
   const connection = app.get<Connection>(getConnectionToken());
-  const website = get('CLIENT_URL');
   const clientId = get('GOOGLE_CLIENT_ID');
   const clientSecret = get('GOOGLE_CLIENT_SECRET');
   const odinKey = get('ODIN_KEY');
@@ -38,14 +37,10 @@ function createAuth(app: INestApplication) {
     app: App.GiftCards,
     environment: get('ENVIRONMENT'),
     url: get('SERVER_URL'),
+    clientUrl: get('CLIENT_URL'),
     secret: get('VIDAR_SECRET'),
     database: async () => (await connection.asPromise()).db,
     users: { fields: { emailVerified: 'isVerified' } },
-    trustedOrigins: [website],
-    pages: {
-      resetPassword: `${website}/reset-password`,
-      emailVerified: `${website}/verified`,
-    },
     // The website and the API are on different domains.
     tokens: 'header',
     login: {
@@ -66,7 +61,7 @@ function createAuth(app: INestApplication) {
     ipHeader: get('VISITOR_IP_HEADER'),
     // Lets Odin manage the users, and log in as one in one tab for 30 minutes. See `OnlyTheUser`.
     odinKey,
-    odinLogin: odinKey ? { page: `${website}/odin-login` } : undefined,
+    odinLogin: Boolean(odinKey),
   });
 }
 

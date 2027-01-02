@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { InternalAxiosRequestConfig } from 'axios';
-import { get, set } from 'idb-keyval';
+import { del, get, set } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => vi.stubEnv('VITE_API_BASE_URL', 'https://api.test'));
@@ -33,7 +33,7 @@ const card = { id: 'c1', name: 'Birthday card', supplier: 's1', amount: 50, curr
 const CACHE = 'REACT_QUERY_OFFLINE_CACHE';
 const password = 'Passw0rd!';
 
-type Reply = { status?: number; body?: object | null; token?: string };
+type Reply = { offline?: boolean; status?: number; body?: object | null; token?: string };
 /** What Vidar and the API answer, by route. */
 let replies: Record<string, Reply>;
 let asked: { path: string; body: any; auth: string | null }[];
@@ -64,11 +64,12 @@ beforeEach(() => {
 	};
 	vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
 		const address = new URL(input instanceof Request ? input.url : String(input));
-		const { status = 200, body = { status: true }, token } = answer(
+		const { offline, status = 200, body = { status: true }, token } = answer(
 			address.pathname.replace('/api/auth', ''),
 			init?.body ? JSON.parse(String(init.body)) : null,
 			new Headers(init?.headers).get('authorization')
 		);
+		if (offline) throw new TypeError('Failed to fetch');
 		return Response.json(body, { status, headers: token ? { 'set-auth-token': token } : {} });
 	});
 });
@@ -141,6 +142,13 @@ describe('logging in', () => {
 		expect(window.location.pathname).toBe('/login');
 	});
 
+	it('says so when the server cannot be reached', async () => {
+		replies['/sign-in/email'] = { offline: true };
+		await logIn();
+		await see(/Could not reach the server/);
+		expect(window.location.pathname).toBe('/login');
+	});
+
 	it('leads to the page for a new link when the email is not confirmed', async () => {
 		replies['/sign-in/email'] = { status: 403, body: { code: 'EMAIL_NOT_VERIFIED', message: 'x' } };
 		await logIn();
@@ -203,7 +211,7 @@ describe('what stays in the browser', () => {
 		loggedIn();
 		await open('/');
 		await waitFor(async () => expect(await saved()).toContain('Birthday card'), { timeout: 3_000 });
-		replies['/sign-out'] = { status: 500 };
+		replies['/sign-out'] = { offline: true };
 		const { logOut } = await import('./services/client');
 		await logOut();
 		expect(goTo).toHaveBeenCalledWith('/login');
@@ -308,6 +316,22 @@ describe('the profile', () => {
 		// Tokens open the account, so they are never saved.
 		await new Promise((done) => setTimeout(done, 1_200));
 		expect((await saved()) ?? '').not.toContain('token-phone');
+	});
+
+	it('does not list devices without knowing which one is this', async () => {
+		loggedIn();
+		const session = { id: 'this', token: 't', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/150.0 Safari/537.36', createdAt: new Date() };
+		replies['/list-sessions'] = { body: [session] };
+		const now = replies['/get-session'];
+		replies['/get-session'] = { offline: true };
+		// The list from an earlier visit would show at once.
+		await del(CACHE, (await import('./services/api-cache')).idbStore);
+		await open('/profile?tab=devices');
+		await waitFor(() => expect(askedFor('/list-sessions').length).toBeGreaterThan(0));
+		expect(screen.queryByText('Chrome (macOS)')).toBeNull();
+		// It tries again by itself.
+		replies['/get-session'] = now;
+		await screen.findByText('Current Device', undefined, { timeout: 5_000 });
 	});
 
 	it('shows a new name at once', async () => {

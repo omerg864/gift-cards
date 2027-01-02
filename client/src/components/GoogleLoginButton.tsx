@@ -1,7 +1,7 @@
 import { GoogleLogin } from '@react-oauth/google';
 import { toast } from 'react-toastify';
 import { useEnter } from '../hooks/useEnter';
-import { auth, reach } from '../services/auth';
+import { auth } from '../services/auth';
 
 /** Google's own button, for signing up and logging in. Gives the ID token that Vidar checks. */
 const GoogleLoginButton = ({ text }: { text: 'signin_with' | 'signup_with' }) => {
@@ -10,9 +10,7 @@ const GoogleLoginButton = ({ text }: { text: 'signin_with' | 'signup_with' }) =>
 
 	const logIn = async (token: string | undefined) => {
 		if (!token) return failed();
-		const { error } = await reach(
-			auth.signIn.social({ provider: 'google', idToken: { token } })
-		);
+		const { error } = await auth.signIn.social({ provider: 'google', idToken: { token } });
 		if (error) return failed(error.message);
 		await enter();
 	};

@@ -2,6 +2,7 @@
 
 import type React from 'react';
 
+import { ErrorCode } from '@omerg864/vidar';
 import { CreditCard } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -21,7 +22,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { useEnter } from '../hooks/useEnter';
 import { email_regex } from '../lib/regex';
-import { auth, reach } from '../services/auth';
+import { auth } from '../services/auth';
 import { useAuthStore } from '../stores/useAuthStore';
 
 export default function LoginPage() {
@@ -47,10 +48,10 @@ export default function LoginPage() {
 		}
 
 		setIsLoading(true);
-		const { error } = await reach(auth.signIn.email({ email, password }));
+		const { error } = await auth.signIn.email({ email, password });
 		// The route then leads to the page that was asked for.
 		if (!error) await enter();
-		else if (error.code === 'EMAIL_NOT_VERIFIED') {
+		else if (error.code === ErrorCode.EmailNotVerified) {
 			setAuthEmail(email);
 			toast.error('Please verify your email');
 			navigate('/verify-email');

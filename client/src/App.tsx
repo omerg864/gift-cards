@@ -1,3 +1,4 @@
+import { ClientRoute } from '@omerg864/vidar';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
@@ -21,14 +22,14 @@ import SupplierDetails from './pages/SupplierDetails';
 import SuppliersList from './pages/SuppliersList';
 import VerifiedPage from './pages/Verified';
 import VerifyEmailPage from './pages/VerifyEmail';
-import { auth, ODIN_PAGE, reach } from './services/auth';
+import { auth } from './services/auth';
 import { logOut } from './services/client';
 
 function App() {
 	// Also keeps the login going for whoever uses the app.
 	useEffect(() => {
 		if (!auth.getToken() || auth.isOdinLogin()) return;
-		void reach(auth.getSession()).then(({ data, error }) => {
+		void auth.getSession().then(({ data, error }) => {
 			if (!data && !error) void logOut({ expired: true });
 		});
 	}, []);
@@ -124,11 +125,11 @@ function App() {
 								/>
 								{/* Links from emails, which also open in a browser that is logged in. */}
 								<Route
-									path="/reset-password"
+									path={ClientRoute.ResetPassword}
 									element={<ResetPasswordPage />}
 								/>
-								<Route path="/verified" element={<VerifiedPage />} />
-								<Route path={ODIN_PAGE} element={<OdinLoginPage />} />
+								<Route path={ClientRoute.EmailVerified} element={<VerifiedPage />} />
+								<Route path={ClientRoute.OdinLogin} element={<OdinLoginPage />} />
 							</Routes>
 			</GoogleOAuthProvider>
 		</>

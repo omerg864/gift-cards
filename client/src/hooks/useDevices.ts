@@ -15,10 +15,12 @@ export const useDevices = () =>
 	useQuery({
 		queryKey: [DEVICES_QUERY_KEY],
 		queryFn: async () => {
-			const [sessions, { data: now }] = await Promise.all([
+			const [sessions, { data: now, error }] = await Promise.all([
 				listSessions(),
 				auth.getSession(),
 			]);
+			// Otherwise the list would not say which device is this one.
+			if (error) throw new Error(error.message || 'Could not load your devices');
 			return sessions.map(({ id, userAgent, createdAt }) => ({
 				id,
 				name: deviceName(userAgent),

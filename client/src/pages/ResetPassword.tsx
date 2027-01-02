@@ -19,7 +19,7 @@ import { toast } from 'react-toastify';
 import { PASSWORD_RULE, password_regex } from '../lib/regex';
 import Loading from '../components/loading';
 import AuthMessage from '../components/AuthMessage';
-import { auth, reach } from '../services/auth';
+import { auth } from '../services/auth';
 
 export default function ResetPasswordPage() {
 	const token = useSearchParams()[0].get('token');
@@ -48,9 +48,7 @@ export default function ResetPasswordPage() {
 		}
 
 		setIsLoading(true);
-		const { error } = await reach(
-			auth.resetPassword({ token: token!, newPassword: password })
-		);
+		const { error } = await auth.resetPassword({ token: token!, newPassword: password });
 		setIsLoading(false);
 		if (error) toast.error(error.message || 'Could not save the password. Try again.');
 		else setIsDone(true);

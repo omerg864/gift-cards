@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { auth, reach } from '../services/auth';
+import { auth } from '../services/auth';
 import { logOut } from '../services/client';
 import { useAuthStore } from '../stores/useAuthStore';
 
@@ -12,7 +12,7 @@ export function OdinBar() {
 
 	useEffect(() => {
 		if (!shown) return;
-		void reach(auth.getSession()).then(({ data }) => {
+		void auth.getSession().then(({ data }) => {
 			if (!data) return;
 			setEndsAt(new Date(data.session.expiresAt).getTime());
 			setNow(Date.now());

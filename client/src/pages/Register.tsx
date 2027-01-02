@@ -20,7 +20,7 @@ import {
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { email_regex, PASSWORD_RULE, password_regex } from '../lib/regex';
-import { auth, reach } from '../services/auth';
+import { auth } from '../services/auth';
 import { useAuthStore } from '../stores/useAuthStore';
 
 export default function RegisterPage() {
@@ -57,9 +57,7 @@ export default function RegisterPage() {
 		}
 
 		setIsLoading(true);
-		const { error } = await reach(
-			auth.signUp.email({ email, password, name })
-		);
+		const { error } = await auth.signUp.email({ email, password, name });
 		setIsLoading(false);
 		if (error) {
 			toast.error(error.message || 'Could not sign up. Try again.');

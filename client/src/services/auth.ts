@@ -1,4 +1,4 @@
-import { createVidarClient } from '@omerg864/vidar';
+import { ClientRoute, createVidarClient } from '@omerg864/vidar';
 import type { User } from '@shared/types/user.types';
 import { USER_STORAGE_KEY } from '../constants/auth.constants';
 
@@ -8,12 +8,9 @@ export const auth = createVidarClient({
 	tokens: 'header',
 });
 
-/** Where a login from Odin starts, and where it ends. */
-export const ODIN_PAGE = '/odin-login';
-
 /** Whether this tab is for a login from Odin, which must leave the browser's own login and cards alone. */
 export const isOdinTab = (): boolean =>
-	auth.isOdinLogin() || window.location.pathname === ODIN_PAGE;
+	auth.isOdinLogin() || window.location.pathname === ClientRoute.OdinLogin;
 
 // What the login from before Vidar left behind.
 for (const key of ['isAuthenticated', 'device_id']) {
@@ -41,23 +38,4 @@ export function readUser(text: string | null): User | null {
 export function saveUser(user: User | null): void {
 	if (user) storage().setItem(USER_STORAGE_KEY, JSON.stringify(user));
 	else storage().removeItem(USER_STORAGE_KEY);
-}
-
-type Problem = { status: number; message?: string; code?: string };
-
-/** Vidar's calls fail outright when the server cannot be reached. This makes that an ordinary `error`. */
-export async function reach<T extends { data: unknown; error: unknown }>(
-	call: Promise<T>
-): Promise<T | { data: null; error: Problem }> {
-	try {
-		return await call;
-	} catch {
-		return {
-			data: null,
-			error: {
-				status: 0,
-				message: 'Could not reach the server. Try again.',
-			},
-		};
-	}
 }
