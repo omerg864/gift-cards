@@ -1,4 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { toast } from 'react-toastify';
+import { PASSWORD_RULE, password_regex } from '../lib/regex';
+import { auth, reach } from '../services/auth';
+import { useAuthStore } from '../stores/useAuthStore';
+import Loading from './loading';
 import { Button } from './ui/button';
 import {
 	Card,
@@ -9,83 +15,106 @@ import {
 } from './ui/card';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
-import { toast } from 'react-toastify';
-import { password_regex } from '../lib/regex';
-import Loading from './loading';
-import { useUpdateUserPassword } from '../hooks/useUserQuery';
-import { toastError } from '../lib/utils';
+
+const EMPTY = { current: '', next: '', confirm: '' };
+const FIELDS = [
+	['current', 'Current Password', 'current-password'],
+	['next', 'New Password', 'new-password'],
+	['confirm', 'Confirm New Password', 'new-password'],
+] as const;
 
 const PasswordTab = () => {
-	const [newPassword, setNewPassword] = useState('');
-	const [confirmPassword, setConfirmPassword] = useState('');
+	const { user } = useAuthStore();
+	const [passwords, setPasswords] = useState(EMPTY);
 	const [isLoading, setIsLoading] = useState(false);
-
-	const updateUserPasswordMutation = useUpdateUserPassword();
+	// Someone who signed up with Google has none until they choose one.
+	const { data: hasPassword = true, isPending: isAsking } = useQuery({
+		queryKey: ['has-password'],
+		queryFn: async () => {
+			const { data } = await reach(auth.listAccounts());
+			return data?.some(({ providerId }) => providerId === 'credential') ?? true;
+		},
+		staleTime: 0,
+	});
 
 	const handlePasswordUpdate = async (e: React.FormEvent) => {
 		e.preventDefault();
-
-		if (!newPassword || !confirmPassword) {
-			toast.error('All password fields are required');
+		if (!password_regex.test(passwords.next)) {
+			toast.error(PASSWORD_RULE);
 			return;
 		}
-		if (!password_regex.test(newPassword)) {
-			toast.error(
-				'Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter and one number'
-			);
-			return;
-		}
-
-		if (newPassword !== confirmPassword) {
+		if (passwords.next !== passwords.confirm) {
 			toast.error('New passwords do not match');
 			return;
 		}
 		setIsLoading(true);
-		try {
-			await updateUserPasswordMutation.mutateAsync(newPassword);
-			toast.success('Password updated successfully');
-			setNewPassword('');
-			setConfirmPassword('');
-		} catch (error) {
-			toastError(error);
-		}
+		const { error } = await reach(
+			auth.changePassword({
+				currentPassword: passwords.current,
+				newPassword: passwords.next,
+			})
+		);
 		setIsLoading(false);
+		if (error) {
+			toast.error(error.message || 'Could not change the password');
+			return;
+		}
+		toast.success('Password updated successfully');
+		setPasswords(EMPTY);
 	};
 
-	if (isLoading) {
-		return <Loading />;
+	const sendLink = async () => {
+		const { error } = await reach(
+			auth.requestPasswordReset({ email: user!.email })
+		);
+		if (error) toast.error(error.message || 'Could not send the link');
+		else toast.success(`We sent a link to ${user!.email}`);
+	};
+
+	if (isAsking || isLoading) return <Loading />;
+
+	if (!hasPassword) {
+		return (
+			<Card>
+				<CardHeader>
+					<CardTitle>Choose a Password</CardTitle>
+					<CardDescription>
+						You log in with Google. To also log in with a password, choose
+						one through a link that we send to your email.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button onClick={() => void sendLink()}>Send me a link</Button>
+				</CardContent>
+			</Card>
+		);
 	}
 
 	return (
 		<Card>
 			<CardHeader>
 				<CardTitle>Change Password</CardTitle>
-				<CardDescription>Update your password</CardDescription>
+				<CardDescription>
+					{PASSWORD_RULE}. This logs out your other devices.
+				</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<form onSubmit={handlePasswordUpdate} className="space-y-4">
-					<div className="space-y-2">
-						<Label htmlFor="newPassword">New Password</Label>
-						<Input
-							id="newPassword"
-							type="password"
-							value={newPassword}
-							onChange={(e) => setNewPassword(e.target.value)}
-							required
-						/>
-					</div>
-					<div className="space-y-2">
-						<Label htmlFor="confirmPassword">
-							Confirm New Password
-						</Label>
-						<Input
-							id="confirmPassword"
-							type="password"
-							value={confirmPassword}
-							onChange={(e) => setConfirmPassword(e.target.value)}
-							required
-						/>
-					</div>
+					{FIELDS.map(([name, label, autoComplete]) => (
+						<div key={name} className="space-y-2">
+							<Label htmlFor={name}>{label}</Label>
+							<Input
+								id={name}
+								type="password"
+								autoComplete={autoComplete}
+								value={passwords[name]}
+								onChange={(e) =>
+									setPasswords({ ...passwords, [name]: e.target.value })
+								}
+								required
+							/>
+						</div>
+					))}
 					<Button type="submit">Update Password</Button>
 				</form>
 			</CardContent>

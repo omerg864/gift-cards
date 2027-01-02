@@ -139,7 +139,7 @@ export default function SettingsPage() {
 							</div>
 							<Switch
 								id="device-notifications"
-								checked={data.email2MonthNotification}
+								checked={data.emailOnNewDevice}
 								onCheckedChange={(checked) =>
 									handleCheckboxChange(
 										'emailOnNewDevice',

@@ -14,21 +14,20 @@ import {
 	CardTitle,
 } from '../components/ui/card';
 import { CreditCard } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { email_regex, password_regex } from '../lib/regex';
+import { PASSWORD_RULE, password_regex } from '../lib/regex';
 import Loading from '../components/loading';
-import { toastError } from '../lib/utils';
-import { useResetPassword } from '../hooks/useAuthQuery';
+import AuthMessage from '../components/AuthMessage';
+import { auth, reach } from '../services/auth';
 
 export default function ResetPasswordPage() {
-	const navigate = useNavigate();
-	const { token, email } = useParams();
+	const token = useSearchParams()[0].get('token');
+	const [isDone, setIsDone] = useState(false);
 
 	const [password, setPassword] = useState('');
 	const [confirmPassword, setConfirmPassword] = useState('');
-	
-	const { mutateAsync: resetUserPassword, isPending: isLoading } = useResetPassword();
+	const [isLoading, setIsLoading] = useState(false);
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -44,49 +43,37 @@ export default function ResetPasswordPage() {
 		}
 
 		if (!password_regex.test(password)) {
-			toast.error(
-				'Password must be at least 8 characters long and contain at least one letter and one number'
-			);
+			toast.error(PASSWORD_RULE);
 			return;
 		}
 
-		if (!token || !email || !email_regex.test(email)) {
-			toast.error('Invalid or expired link');
-			return;
-		}
-
-		try {
-			await resetUserPassword({ token, email, password });
-			toast.success('Password changed successfully');
-			navigate('/login');
-		} catch (error) {
-			toastError(error);
-		}
+		setIsLoading(true);
+		const { error } = await reach(
+			auth.resetPassword({ token: token!, newPassword: password })
+		);
+		setIsLoading(false);
+		if (error) toast.error(error.message || 'Could not save the password. Try again.');
+		else setIsDone(true);
 	};
 
-	// Check if token is valid
-	if (!token || !email || !email_regex.test(email)) {
+	if (isDone) {
 		return (
-			<div className="container mx-auto flex items-center justify-center min-h-[calc(100vh-64px)] px-4 py-8">
-				<Card className="w-full max-w-md">
-					<CardHeader className="space-y-1">
-						<CardTitle className="text-2xl text-center">
-							Invalid Reset Link
-						</CardTitle>
-						<CardDescription className="text-center">
-							This password reset link is invalid or has expired.
-						</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<Button
-							onClick={() => navigate('/forgot-password')}
-							className="w-full"
-						>
-							Request New Reset Link
-						</Button>
-					</CardContent>
-				</Card>
-			</div>
+			<AuthMessage
+				title="Password changed"
+				text="Log in with your new password."
+				link="/login"
+				linkText="Log in"
+			/>
+		);
+	}
+	if (!token) {
+		return (
+			<AuthMessage
+				title="This link does not work"
+				text="It was already used, or it is too old."
+				link="/forgot-password"
+				linkText="Get a new link"
+			/>
 		);
 	}
 
@@ -122,8 +109,7 @@ export default function ResetPasswordPage() {
 								required
 							/>
 							<p className="text-xs text-muted-foreground">
-								Password must be at least 8 characters long and
-								contain at least one letter and one number
+								{PASSWORD_RULE}
 							</p>
 						</div>
 						<div className="space-y-2">

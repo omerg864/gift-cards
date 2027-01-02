@@ -1,19 +1,4 @@
 export const ROUTES = {
-	AUTH: {
-		BASE: '/api/auth',
-		LOGIN: '/login',
-		REGISTER: '/register',
-		REFRESH: '/refresh',
-		LOGOUT: '/logout',
-		GOOGLE: '/google',
-		FORGOT_PASSWORD: '/forgot-password',
-		RESET_PASSWORD: '/reset-password/:email',
-		VERIFY_EMAIL: '/verify-email/:id',
-		RESEND_EMAIL: '/resend-email',
-		GET_DEVICES: '/devices',
-		DISCONNECT_DEVICE: '/disconnect-device/:id',
-		DISCONNECT_ALL_DEVICES: '/disconnect-all-devices',
-	},
 	USER: {
 		BASE: '/api/user',
 		PROFILE: '/profile',
@@ -23,7 +8,6 @@ export const ROUTES = {
 		CREATE_ENCRYPTION_KEY: '/encryption-key',
 		RESET_ENCRYPTION_KEY: '/reset-encryption-key',
 		CHANGE_ENCRYPTION_KEY: '/change-encryption-key',
-		CHANGE_PASSWORD: '/change-password',
 	},
 	CARD: {
 		BASE: '/api/card',

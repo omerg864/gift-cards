@@ -1,14 +1,8 @@
 import { Laptop, LogOut, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
-import {
-	useDisconnectAllDevices,
-	useDisconnectDevice,
-	useGetDevices,
-} from '../hooks/useUserQuery';
-import { DEVICE_ID } from '../lib/constants';
+import { useDevices, useDisconnect } from '../hooks/useDevices';
 import { toastError } from '../lib/utils';
-import { useAuthStore } from '../stores/useAuthStore';
 import Loading from './loading';
 import {
 	Card,
@@ -18,50 +12,21 @@ import {
 	CardTitle,
 } from './ui/card';
 
-interface Device {
-	createdAt: string;
-	device_id: string;
-	name: string;
-	type: string;
-}
+const DeviceIcon = ({ name }: { name: string }) => {
+	const Icon = /iPhone|Android/.test(name)
+		? Smartphone
+		: name.includes('iPad')
+			? Tablet
+			: Monitor;
+	return <Icon className="h-8 w-8 text-primary" />;
+};
 
 export function ConnectedDevicesTab() {
-	const deviceId = localStorage.getItem(DEVICE_ID) || '';
-	const { removeAuthenticated } = useAuthStore();
-	
-	const { data: devices = [], isLoading: loading } = useGetDevices();
-	const disconnectDeviceMutation = useDisconnectDevice();
-	const disconnectAllDevicesMutation = useDisconnectAllDevices();
+	const { data: devices = [], isPending: loading } = useDevices();
+	const disconnect = useDisconnect();
 
-	const getDeviceIcon = (type: string) => {
-		switch (type) {
-			case 'desktop':
-				return <Monitor className="h-8 w-8 text-primary" />;
-			case 'mobile':
-				return <Smartphone className="h-8 w-8 text-primary" />;
-			case 'tablet':
-				return <Tablet className="h-8 w-8 text-primary" />;
-			default:
-				return <Laptop className="h-8 w-8 text-primary" />;
-		}
-	};
-
-	const disconnectDevice = async (id: string) => {
-		try {
-			await disconnectDeviceMutation.mutateAsync(id);
-		} catch (error) {
-			toastError(error);
-		}
-	};
-
-	const disconnectAllDevices = async () => {
-		try {
-			await disconnectAllDevicesMutation.mutateAsync();
-			removeAuthenticated();
-		} catch (error) {
-			toastError(error);
-		}
-	};
+	const logOutDevice = (id?: string) =>
+		disconnect.mutate(id, { onError: toastError });
 
 	if (loading) {
 		return <Loading />;
@@ -83,7 +48,7 @@ export function ConnectedDevicesTab() {
 							<Button
 								variant="outline"
 								size="sm"
-								onClick={disconnectAllDevices}
+								onClick={() => logOutDevice()}
 								className="text-red-500 hover:text-red-700 hover:bg-red-50"
 							>
 								<LogOut className="mr-2 h-4 w-4" />
@@ -94,13 +59,13 @@ export function ConnectedDevicesTab() {
 
 					<div className="space-y-4">
 						{devices.length > 0 ? (
-							devices.map((device: Device) => (
+							devices.map((device) => (
 								<div
-									key={device.device_id}
+									key={device.id}
 									className={`flex items-center gap-4 p-4 bg-background rounded-lg border relative overflow-hidden`}
 								>
 									<div className="flex-shrink-0">
-										{getDeviceIcon(device.type)}
+										<DeviceIcon name={device.name} />
 									</div>
 
 									<div className="flex-grow">
@@ -119,7 +84,7 @@ export function ConnectedDevicesTab() {
 												</p>
 											</div>
 
-											{device.device_id === deviceId ? (
+											{device.isCurrent ? (
 												<Badge
 													variant="outline"
 													className="bg-primary/10 text-primary border-primary/20 text-center"
@@ -131,9 +96,7 @@ export function ConnectedDevicesTab() {
 													variant="ghost"
 													size="sm"
 													onClick={() =>
-														disconnectDevice(
-															device.device_id
-														)
+														logOutDevice(device.id)
 													}
 													className="text-red-500 hover:text-red-700 hover:bg-red-50"
 												>

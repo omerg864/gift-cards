@@ -1,10 +1,9 @@
-import { ROUTES } from '@shared/constants/routes';
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { QueryClient } from '@tanstack/react-query';
-import axios, { AxiosError } from 'axios';
-import { toast } from 'react-toastify';
-import { useAuthStore as authStore } from '../stores/useAuthStore';
-import { createIdbAsyncStorage, idbStore } from './api-cache';
+import axios from 'axios';
+import { goTo } from '../lib/goTo';
+import { useAuthStore } from '../stores/useAuthStore';
+import { asyncStoragePersister } from './api-cache';
+import { auth, ODIN_PAGE } from './auth';
 
 const NO_RETRY_STATUS_CODES = [409, 422, 429, 401];
 
@@ -47,126 +46,69 @@ function retryFunction(failureCount: number, error: unknown): boolean {
 	return failureCount < 2;
 }
 
-function handleGlobalError(error: unknown) {
-	const typedError = error as AxiosError<Error>;
-	if (axios.isAxiosError(typedError) && typedError.response?.status === 401) {
-		const url = typedError.config?.url;
-		// Don't trigger for login or refresh endpoints to avoid loops
-		if (
-			url?.includes(ROUTES.AUTH.LOGIN) ||
-			url?.includes(ROUTES.AUTH.REFRESH)
-		) {
-			return;
-		}
-		authStore.getState().removeAuthenticated();
-		queryClient.clear();
-		toast.error('Session expired');
-		return;
-	}
-}
-
 export const queryClient = new QueryClient({
 	defaultOptions: {
 		queries: {
 			retry: retryFunction,
 			retryDelay: 1000,
 			staleTime: 5 * 60 * 1000, // data fresh for 5 minutes
-			throwOnError: (error, query) => {
-				if (query.state.status === 'error') {
-					handleGlobalError(error);
-				}
-				return false;
-			},
 		},
 		mutations: {
 			retry: retryFunction,
 			retryDelay: 1000,
-			onError: (error: unknown) => {
-				handleGlobalError(error);
-			},
 		},
 	},
-});
-
-export const asyncStoragePersister = createAsyncStoragePersister({
-	storage: createIdbAsyncStorage(idbStore),
-	serialize: (data) => JSON.stringify(data),
-	deserialize: (data) => JSON.parse(data),
 });
 
 export const axiosClient = axios.create({
 	baseURL: import.meta.env.VITE_API_BASE_URL || '',
 	timeout: 10_000,
-	withCredentials: true,
 	headers: {
 		Accept: 'application/json',
 		'Content-Type': 'application/json',
 	},
 });
 
-// Flag to track token refreshing
-let isRefreshing = false;
-let refreshQueue: Array<() => void> = [];
+axiosClient.interceptors.request.use((config) => {
+	const token = auth.getToken();
+	if (token) config.headers.Authorization = `Bearer ${token}`;
+	return config;
+});
 
-// Response interceptor → catch 401 errors
-axiosClient.interceptors.response.use(
-	async (response) => {
-		return response;
-	},
-	async (error) => {
-		const originalRequest = error.config;
-
-		if (error.response?.status === 401 && !originalRequest._retry) {
-			originalRequest._retry = true;
-
-			if (!isRefreshing) {
-				isRefreshing = true;
-
-				try {
-					const refreshUrl = generateLink({
-						baseUrl: import.meta.env.VITE_API_BASE_URL || '',
-						route: [ROUTES.AUTH.BASE, ROUTES.AUTH.REFRESH],
-					});
-
-					// await the post request to refresh the cookie
-					await axios.post(refreshUrl, {}, { withCredentials: true });
-
-					// Retry any queued requests
-					refreshQueue.forEach((callback) => callback());
-					refreshQueue = [];
-
-					// Retry the original request
-					return axiosClient(originalRequest);
-				} catch {
-					refreshQueue = [];
-					isRefreshing = false;
-					authStore.getState().removeAuthenticated();
-					queryClient.clear();
-					toast.error('Session expired');
-					return Promise.reject(error);
-				} finally {
-					isRefreshing = false;
-				}
-			} else {
-				// Queue this request until the refresh finishes
-				return new Promise((resolve, reject) => {
-					refreshQueue.push(async () => {
-						// Check if we are still authenticated via store instead of token
-						if (!authStore.getState().isAuthenticated) {
-							reject(error);
-							return;
-						}
-						try {
-							const result = await axiosClient(originalRequest);
-							resolve(result);
-						} catch (err) {
-							reject(err);
-						}
-					});
-				});
-			}
-		}
-
-		return Promise.reject(error);
+axiosClient.interceptors.response.use(undefined, (error) => {
+	const sent = error.config?.headers?.Authorization;
+	// A slow reply to an earlier login says nothing about the one of now.
+	if (error.response?.status === 401 && sent === `Bearer ${auth.getToken()}`) {
+		void logOut({ expired: true });
 	}
-);
+	return Promise.reject(error);
+});
+
+let leaving: Promise<void> | undefined;
+
+/**
+ * Ends the login here and on the server, forgets the cards, and leaves the page. Many requests can be refused
+ * together, and then it happens once.
+ */
+export function logOut({ expired = false } = {}): Promise<void> {
+	leaving ??= (async () => {
+		const fromOdin = auth.isOdinLogin();
+		await endLogin();
+		if (fromOdin) goTo(ODIN_PAGE);
+		else goTo(expired ? '/login?expired=true' : '/login');
+	})().finally(() => {
+		leaving = undefined;
+	});
+	return leaving;
+}
+
+/** Like `logOut`, but stays on the page. */
+export async function endLogin(): Promise<void> {
+	const fromOdin = auth.isOdinLogin();
+	useAuthStore.getState().removeAuthenticated();
+	queryClient.clear();
+	// Removes the token also when the server cannot be reached.
+	await auth.signOut().catch(() => {});
+	// The browser's own login keeps its cards when one from Odin ends.
+	if (!fromOdin) await asyncStoragePersister.removeClient();
+}

@@ -19,47 +19,19 @@ import {
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import { useGoogleLogin, useRegister } from '../hooks/useAuthQuery';
-import { email_regex, password_regex } from '../lib/regex';
-import { getDeviceDetails, toastError } from '../lib/utils';
+import { email_regex, PASSWORD_RULE, password_regex } from '../lib/regex';
+import { auth, reach } from '../services/auth';
 import { useAuthStore } from '../stores/useAuthStore';
 
 export default function RegisterPage() {
-	const { setAuthenticated, setEmail: setAuthEmail } = useAuthStore();
+	const { setEmail: setAuthEmail } = useAuthStore();
 	const navigate = useNavigate();
 	const [name, setName] = useState('');
 	const [email, setEmail] = useState('');
 	const [password, setPassword] = useState('');
 	const [confirmPassword, setConfirmPassword] = useState('');
 
-	const { mutateAsync: registerUser, isPending: isRegisterPending } =
-		useRegister();
-	const { mutateAsync: loginGoogle, isPending: isGooglePending } =
-		useGoogleLogin();
-
-	const isLoading = isRegisterPending || isGooglePending;
-
-	// Add Google registration function
-	const handleGoogle = async (authResult: any) => {
-		if (authResult?.code) {
-			try {
-				const device = getDeviceDetails();
-				const data = await loginGoogle({
-					code: authResult.code,
-					device,
-				});
-				if (data) {
-					setAuthenticated(data);
-					toast.success('Logged in successfully');
-					navigate('/');
-				}
-			} catch (error) {
-				toastError(error);
-			}
-		} else {
-			toast.error('Google login failed');
-		}
-	};
+	const [isLoading, setIsLoading] = useState(false);
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -75,9 +47,7 @@ export default function RegisterPage() {
 		}
 
 		if (!password_regex.test(password)) {
-			toast.error(
-				'Password must be at least 8 characters long and contain at least one letter and one number'
-			);
+			toast.error(PASSWORD_RULE);
 			return;
 		}
 
@@ -86,24 +56,17 @@ export default function RegisterPage() {
 			return;
 		}
 
-		try {
-			const data = await registerUser({ email, password, name });
-			if (data) {
-				setAuthEmail(email);
-				if (data.sent) {
-					toast.success(
-						'Registration successful! Please verify your email.'
-					);
-				} else {
-					toast.error(
-						"Registration Successful! However, we couldn't send a verification email. Please resend it."
-					);
-				}
-				navigate('/verify-email');
-			}
-		} catch (error) {
-			toastError(error);
+		setIsLoading(true);
+		const { error } = await reach(
+			auth.signUp.email({ email, password, name })
+		);
+		setIsLoading(false);
+		if (error) {
+			toast.error(error.message || 'Could not sign up. Try again.');
+			return;
 		}
+		setAuthEmail(email);
+		navigate('/verify-email');
 	};
 
 	if (isLoading) {
@@ -191,10 +154,7 @@ export default function RegisterPage() {
 							</div>
 						</div>
 
-						<GoogleLogin
-							authResponse={handleGoogle}
-							isLoading={isLoading}
-						/>
+						<GoogleLogin text="signup_with" />
 					</form>
 				</CardContent>
 				<CardFooter className="flex flex-col">

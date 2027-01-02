@@ -11,9 +11,10 @@ You can also **search for a store name** to instantly see:
 Built with:
 
 - **Frontend**: React + TypeScript + Vite + TailwindCSS  
-- **Backend**: Node.js + Express + TypeScript + MongoDB  
-- **Authentication**: JWT + Google OAuth + Email login  
-- **Notifications**: Email alerts for expiring cards  
+- **Backend**: NestJS + TypeScript + MongoDB  
+- **Authentication**: [Vidar](https://github.com/omerg864/Vidar), with email or Google  
+- **Emails and Slack**: Heimdall  
+- **Usage numbers**: Bifrost, with IDs only and never what is on a card  
 - **Deployment**: Vercel-ready frontend & server-compatible backend
 
 ---
@@ -23,7 +24,7 @@ Built with:
 ### 🔐 Security & Access
 - Zero server knowledge: card data is encrypted client-side
 - Login using Google or email to sync across devices
-- JWT-based session authentication with refresh tokens
+- See where you are logged in, and log out the other devices
 
 ### 💳 Gift Card Management
 - Add, encrypt, and organize gift cards
@@ -40,10 +41,10 @@ Built with:
 
 ### Prerequisites
 
-- Node.js v18+
+- Node.js v22+
 - MongoDB Atlas (or local MongoDB)
 - Cloudinary account
-- Email SMTP credentials (e.g., Gmail or service provider)
+- A GitHub token that may read packages, in `~/.npmrc`
 - Google Developer credentials
 
 ---
@@ -67,44 +68,12 @@ npm install
 
 ## ⚙️ Environment Variables
 
-### Server (`/server/.env`)
-
-```env
-NODE_ENV=development
-PORT=5000
-
-MONGO_URI=mongodb+srv://<user>:<pass>@cluster.mongodb.net/giftcards
-
-JWT_SECRET=your_jwt_secret
-JWT_SECRET_REFRESH=your_jwt_refresh_secret
-
-GOOGLE_CLIENT_ID=your_google_client_id
-GOOGLE_CLIENT_SECRET=your_google_client_secret
-
-CLOUDINARY_CLOUD_NAME=your_cloudinary_name
-CLOUDINARY_API_KEY=your_cloudinary_key
-CLOUDINARY_API_SECRET=your_cloudinary_secret
-CLOUDINARY_BASE_FOLDER=gift-cards
-
-EMAIL_USERNAME=your_email_username
-EMAIL_SERVICE=gmail
-EMAIL_ADDRESS=your_email_address
-EMAIL_PASSWORD=your_email_password
-
-HOST_ADDRESS=http://localhost:5000
-ADMIN_EMAIL=your_email_address
-```
+Copy `server/.env.example` and `client/.env.example` to `.env` beside them. They explain each setting. In
+development, emails are printed in the terminal instead of sent.
 
 Changing or resetting the encryption key uses a MongoDB transaction, so the
 database must be a replica set. Atlas always is; start a local `mongod` with
 `--replSet`.
-
-### Client (`/client/.env`)
-
-```env
-VITE_API_URL=http://localhost:5000/api
-VITE_GOOGLE_CLIENT_ID=your_google_client_id
-```
 
 ---
 
@@ -114,7 +83,7 @@ VITE_GOOGLE_CLIENT_ID=your_google_client_id
 
 ```bash
 cd server
-npm run dev
+npm run start:dev
 ```
 
 ### Start the client
@@ -134,14 +103,10 @@ Then open [http://localhost:5173](http://localhost:5173) in your browser.
 gift-cards/
 ├── client/        # React frontend (Vite)
 │   └── src/
-├── server/        # Express backend
-│   ├── routes/
-│   ├── models/
-│   ├── controllers/
-│   ├── services/
-│   ├── middleware/
-│   ├── config/
-│   └── utils/
+├── server/        # NestJS backend
+│   ├── src/app/   # auth, users, cards, suppliers, jobs, messages, events
+│   └── test/      # tests of the whole server, with a real database
+├── shared/        # Types and checks that both use
 ```
 
 ---
@@ -150,6 +115,8 @@ gift-cards/
 
 - Frontend is ready to deploy on **Vercel**
 - Backend can be deployed using **Render**, **Railway**, or any Node-compatible service
+- A login from Odin can do what the user can, except change the encryption key or delete the account
+- `GET /api/jobs/monthly-email` sends the expiry reminders, and with `?check=true` only counts them
 - Ensure all `.env` variables are set in the hosting environments
 
 ---

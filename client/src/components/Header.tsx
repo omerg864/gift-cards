@@ -21,13 +21,13 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
-import { useLogout } from '../hooks/useAuthQuery';
+import { auth, isOdinTab } from '../services/auth';
+import { logOut } from '../services/client';
 import { useAuthStore } from '../stores/useAuthStore';
 
 export function Header() {
-	// const { isAuthenticated, user, removeAuthenticated } = useAuthStore();
 	const { isAuthenticated, user } = useAuthStore();
-	const { mutate: logout } = useLogout();
+	const isOdinLogin = auth.isOdinLogin();
 	const [mounted, setMounted] = useState(false);
 
 	// Prevent hydration mismatch
@@ -36,10 +36,11 @@ export function Header() {
 	}, []);
 
 	const handleLogout = () => {
-		logout();
+		void logOut();
 	};
 
-	if (!mounted) return null;
+	// The browser's own user is not shown in a tab that waits for a login from Odin.
+	if (!mounted || (isOdinTab() && !isOdinLogin)) return null;
 
 	return (
 		<header className="border-b bg-background">

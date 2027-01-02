@@ -17,6 +17,7 @@ import {
 	validateGlobalKey,
 } from '../lib/cryptoHelpers';
 import { toastError } from '../lib/utils';
+import { auth } from '../services/auth';
 import { useAuthStore } from '../stores/useAuthStore';
 
 export default function Home() {
@@ -155,6 +156,14 @@ export default function Home() {
 	};
 
 	if (isAuthenticated && user && (!user?.verifyToken || !user?.salt)) {
+		if (auth.isOdinLogin()) {
+			return (
+				<main className="p-8 text-center text-muted-foreground">
+					{user.name} has not chosen an encryption key yet, so there are
+					no cards. Only they can choose it.
+				</main>
+			);
+		}
 		return (
 			<main className="bg-[#0B0E14] text-white p-8">
 				<div className="max-w-7xl mx-auto">

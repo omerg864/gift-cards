@@ -30,7 +30,7 @@ const ProfileTab = () => {
 		e.preventDefault();
 
 		if (!name) {
-			toast.error('Name and email are required');
+			toast.error('Name is required');
 			return;
 		}
 		try {
@@ -46,7 +46,7 @@ const ProfileTab = () => {
 
 			const data = await updateProfile({ id: user.id, data: formData });
 			if (data) {
-				updateUserState({ ...data.user });
+				updateUserState(data);
 				toast.success('Profile updated successfully');
 			}
 		} catch (error) {
@@ -136,7 +136,7 @@ const ProfileTab = () => {
 									variant="outline"
 									size="sm"
 								>
-									deleteImage
+									Remove
 								</Button>
 							)}
 							<input

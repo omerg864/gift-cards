@@ -15,16 +15,15 @@ import {
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import { useResendVerification } from '../hooks/useAuthQuery';
 import { email_regex } from '../lib/regex';
-import { toastError } from '../lib/utils';
+import { auth, reach } from '../services/auth';
 import { useAuthStore } from '../stores/useAuthStore';
 
 export default function VerifyEmailPage() {
 	const { email: authEmail } = useAuthStore();
 	const [email, setEmail] = useState<string | null>(authEmail);
 
-	const { mutateAsync: resendEmail, isPending: isLoading } = useResendVerification();
+	const [isLoading, setIsLoading] = useState(false);
 
 	const handleResendEmail = async (e: React.FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
@@ -36,17 +35,17 @@ export default function VerifyEmailPage() {
 			toast.error('Invalid email address');
 			return;
 		}
-		try {
-			const data = await resendEmail(email);
-
-			if (data.sent) {
-				toast.success('Verification email sent successfully');
-			} else {
-				toast.error('Failed to send verification email');
-			}
-		} catch (error) {
-			toastError(error);
-		}
+		setIsLoading(true);
+		const { error } = await reach(
+			auth.sendVerificationEmail({
+				email,
+				callbackURL: `${window.location.origin}/verified`,
+			})
+		);
+		setIsLoading(false);
+		// The reply is the same for an address without an account.
+		if (error) toast.error(error.message || 'Could not send the email. Try again.');
+		else toast.success('If this email waits to be verified, a new link is on its way');
 	};
 
 	return (

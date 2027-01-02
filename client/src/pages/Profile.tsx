@@ -15,12 +15,15 @@ import {
     TabsList,
     TabsTrigger,
 } from '../components/ui/tabs';
+import { auth } from '../services/auth';
 import { useAuthStore } from '../stores/useAuthStore';
 
 export default function ProfilePage() {
 	const { user } = useAuthStore();
 	const [searchParams, setSearchParams] = useSearchParams();
-	const tab = searchParams.get('tab') || 'profile';
+	// The others would last longer than a login from Odin, or lock the user out.
+	const isOdinLogin = auth.isOdinLogin();
+	const tab = (!isOdinLogin && searchParams.get('tab')) || 'profile';
 	const [activeTab, setActiveTab] = useState(tab);
 
 	return (
@@ -71,6 +74,7 @@ export default function ProfilePage() {
 								<User className="mr-2 h-4 w-4" />
 								Profile Information
 							</Button>
+							{!isOdinLogin && (<>
 							<Button
 								variant={
 									activeTab === 'password'
@@ -116,6 +120,7 @@ export default function ProfilePage() {
 								<Laptop className="mr-2 h-4 w-4" />
 								Connected Devices
 							</Button>
+							</>)}
 						</div>
 					</div>
 				</div>
@@ -128,6 +133,7 @@ export default function ProfilePage() {
 					>
 						<TabsList className="md:hidden grid w-full grid-cols-4">
 							<TabsTrigger value="profile">Profile</TabsTrigger>
+							{!isOdinLogin && (<>
 							<TabsTrigger value="password">Password</TabsTrigger>
 							<TabsTrigger value="encryption">
 								Encryption
@@ -135,6 +141,7 @@ export default function ProfilePage() {
 							<TabsTrigger value="devices">
 								Devices
 							</TabsTrigger>
+							</>)}
 						</TabsList>
 
 						<TabsContent value="profile">

@@ -14,11 +14,8 @@ const UserRestrictedRoute = ({
 	if (isAuthenticated) {
 		return (
 			<Navigate
-				to={
-					searchParams.get('redirect')
-						? `/${searchParams.get('redirect')}`
-						: '/'
-				}
+				// Always a page of this site, also for an address such as `//evil.com`.
+				to={`/${(searchParams.get('redirect') ?? '').replace(/^[/\\]+/, '')}`}
 				replace
 			/>
 		);

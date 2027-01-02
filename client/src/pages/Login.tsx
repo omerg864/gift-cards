@@ -4,7 +4,7 @@ import type React from 'react';
 
 import { CreditCard } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import GoogleLogin from '../components/GoogleLoginButton';
 import Loading from '../components/loading';
@@ -19,48 +19,22 @@ import {
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import { useGoogleLogin, useLogin } from '../hooks/useAuthQuery';
+import { useEnter } from '../hooks/useEnter';
 import { email_regex } from '../lib/regex';
-import { getDeviceDetails, toastError } from '../lib/utils';
+import { auth, reach } from '../services/auth';
 import { useAuthStore } from '../stores/useAuthStore';
 
 export default function LoginPage() {
 	const navigate = useNavigate();
-	const { setAuthenticated, setEmail: setAuthEmail } = useAuthStore();
+	const expired = useSearchParams()[0].has('expired');
+	const { setEmail: setAuthEmail } = useAuthStore();
+	const enter = useEnter();
 	const [email, setEmail] = useState('');
 	const [password, setPassword] = useState('');
-
-	const { mutateAsync: loginUser, isPending: isLoginPending } = useLogin();
-	const { mutateAsync: loginGoogle, isPending: isGooglePending } =
-		useGoogleLogin();
-
-	const isLoading = isLoginPending || isGooglePending;
-
-	const handleGoogleLogin = async (authResult: any) => {
-		if (authResult?.code) {
-			try {
-				const device = getDeviceDetails();
-				const data = await loginGoogle({
-					code: authResult.code,
-					device,
-				});
-				if (data) {
-					setAuthenticated(data);
-					toast.success('Logged in successfully');
-					navigate('/');
-				}
-			} catch (error) {
-				toastError(error);
-			}
-		} else {
-			toast.error('Google login failed');
-		}
-	};
+	const [isLoading, setIsLoading] = useState(false);
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
-
-		const device = getDeviceDetails();
 
 		if (!email || !password) {
 			toast.error('Please enter your email and password');
@@ -72,25 +46,16 @@ export default function LoginPage() {
 			return;
 		}
 
-		try {
-			const data = await loginUser({ email, password, device });
-			if (data) {
-				setAuthenticated(data);
-				toast.success('Logged in successfully');
-				navigate('/');
-			}
-		} catch (error) {
-			if (
-				error instanceof Error &&
-				error.message === 'Please verify your email'
-			) {
-				setAuthEmail(email);
-				toast.error('Please verify your email');
-				navigate('/verify-email');
-				return;
-			}
-			toastError(error);
-		}
+		setIsLoading(true);
+		const { error } = await reach(auth.signIn.email({ email, password }));
+		// The route then leads to the page that was asked for.
+		if (!error) await enter();
+		else if (error.code === 'EMAIL_NOT_VERIFIED') {
+			setAuthEmail(email);
+			toast.error('Please verify your email');
+			navigate('/verify-email');
+		} else toast.error(error.message || 'Could not log in. Try again.');
+		setIsLoading(false);
 	};
 
 	if (isLoading) {
@@ -110,7 +75,9 @@ export default function LoginPage() {
 						Welcome back
 					</CardTitle>
 					<CardDescription className="text-center">
-						Enter your email and password to access your gift cards
+						{expired
+							? 'Your login has ended. Log in again to see your gift cards'
+							: 'Enter your email and password to access your gift cards'}
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -163,10 +130,7 @@ export default function LoginPage() {
 							</div>
 						</div>
 
-						<GoogleLogin
-							authResponse={handleGoogleLogin}
-							isLoading={isLoading}
-						/>
+						<GoogleLogin text="signin_with" />
 					</form>
 				</CardContent>
 				<CardFooter className="flex flex-col">

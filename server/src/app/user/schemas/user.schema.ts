@@ -6,7 +6,7 @@ export type UserDocument = HydratedDocument<UserModel>;
 
 /** The login is Vidar's, which keeps its part of a user in the same collection. */
 @Schema({ timestamps: true, collection: 'users' })
-export class UserModel implements Omit<User, 'id' | 'password'> {
+export class UserModel implements Omit<User, 'id'> {
   @Prop({ required: true })
   name: string;
 

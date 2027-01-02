@@ -1,31 +1,45 @@
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import { Route, Routes } from 'react-router';
+import { useEffect } from 'react';
+import { Route, Routes } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { Header } from './components/Header';
+import { OdinBar } from './components/OdinBar';
 import ProtectedRoute from './components/routes/ProtectedRoute';
 import UserRestrictedRoute from './components/routes/UserRestrictedRoute';
 import './globals.css';
 import CardDetails from './pages/CardDetails';
-import ConfirmEmailPage from './pages/ConfirmEmail';
 import ForgotPasswordPage from './pages/ForgotPassword';
 import Home from './pages/Home';
 import LoginPage from './pages/Login';
+import OdinLoginPage from './pages/OdinLogin';
 import ProfilePage from './pages/Profile';
 import RegisterPage from './pages/Register';
 import ResetPasswordPage from './pages/ResetPassword';
 import SettingsPage from './pages/Settings';
 import SupplierDetails from './pages/SupplierDetails';
 import SuppliersList from './pages/SuppliersList';
+import VerifiedPage from './pages/Verified';
 import VerifyEmailPage from './pages/VerifyEmail';
+import { auth, ODIN_PAGE, reach } from './services/auth';
+import { logOut } from './services/client';
 
 function App() {
+	// Also keeps the login going for whoever uses the app.
+	useEffect(() => {
+		if (!auth.getToken() || auth.isOdinLogin()) return;
+		void reach(auth.getSession()).then(({ data, error }) => {
+			if (!data && !error) void logOut({ expired: true });
+		});
+	}, []);
+
 	return (
 		<>
 			<ToastContainer theme="dark" />
 			<GoogleOAuthProvider
 				clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
 			>
+				<OdinBar />
 				<Header />
 							<Routes>
 								<Route
@@ -70,7 +84,11 @@ function App() {
 								/>
 								<Route
 									path="/register"
-									element={<RegisterPage />}
+									element={
+										<UserRestrictedRoute>
+											<RegisterPage />
+										</UserRestrictedRoute>
+									}
 								/>
 								<Route
 									path="/profile"
@@ -97,10 +115,6 @@ function App() {
 									}
 								/>
 								<Route
-									path="/verify/:token"
-									element={<ConfirmEmailPage />}
-								/>
-								<Route
 									path="/verify-email"
 									element={
 										<UserRestrictedRoute>
@@ -108,14 +122,13 @@ function App() {
 										</UserRestrictedRoute>
 									}
 								/>
+								{/* Links from emails, which also open in a browser that is logged in. */}
 								<Route
-									path="/forgot/password/:token/:email"
-									element={
-										<UserRestrictedRoute>
-											<ResetPasswordPage />
-										</UserRestrictedRoute>
-									}
+									path="/reset-password"
+									element={<ResetPasswordPage />}
 								/>
+								<Route path="/verified" element={<VerifiedPage />} />
+								<Route path={ODIN_PAGE} element={<OdinLoginPage />} />
 							</Routes>
 			</GoogleOAuthProvider>
 		</>

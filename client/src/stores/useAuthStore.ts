@@ -1,10 +1,11 @@
 import { create } from 'zustand';
-import { User } from '../../../shared/types/user.types';
+import type { User } from '../../../shared/types/user.types';
 import {
 	EMAIL_STORAGE_KEY,
-	IS_AUTHENTICATED_STORAGE_KEY,
 	USER_STORAGE_KEY,
 } from '../constants/auth.constants';
+import { goTo } from '../lib/goTo';
+import { isOdinTab, readUser, savedUser, saveUser } from '../services/auth';
 
 type AuthState = {
 	isAuthenticated: boolean;
@@ -16,58 +17,36 @@ type AuthState = {
 	setEmail: (email: string | null) => void;
 };
 
-const getUserFromStorage = () => {
-	if (localStorage.getItem(USER_STORAGE_KEY)) {
-		try {
-			const user = JSON.parse(localStorage.getItem(USER_STORAGE_KEY)!);
-			return user;
-		} catch (error) {
-			console.error('Error parsing user from storage:', error);
-			return null;
-		}
-	}
-	return null;
-};
+const user = savedUser();
 
-export const useAuthStore = create<AuthState>((set) => ({
-	isAuthenticated:
-		localStorage.getItem(IS_AUTHENTICATED_STORAGE_KEY) === 'true',
-	user: getUserFromStorage(),
+/** Who is logged in. The login itself is in `services/auth`. */
+export const useAuthStore = create<AuthState>((set, get) => ({
+	isAuthenticated: user !== null,
+	user,
 	email: localStorage.getItem(EMAIL_STORAGE_KEY),
-	setAuthenticated: (user: User) => {
-		localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-		localStorage.setItem(IS_AUTHENTICATED_STORAGE_KEY, 'true');
-		set({
-			isAuthenticated: true,
-			user,
-		});
+	setAuthenticated: (user) => {
+		saveUser(user);
+		set({ isAuthenticated: true, user });
 	},
 	removeAuthenticated: () => {
-		localStorage.removeItem(USER_STORAGE_KEY);
-		localStorage.removeItem(EMAIL_STORAGE_KEY);
-		localStorage.setItem(IS_AUTHENTICATED_STORAGE_KEY, 'false');
-		set({
-			isAuthenticated: false,
-			user: null,
-			email: null,
-		});
+		saveUser(null);
+		set({ isAuthenticated: false, user: null });
 	},
-	updateUser: (user: Partial<User>) => {
-		const newUser = {
-			...useAuthStore.getState().user,
-			...user,
-		} as User;
-		localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(newUser));
-		set(() => ({
-			user: newUser,
-		}));
+	updateUser: (changes) => {
+		const user = { ...get().user, ...changes } as User;
+		saveUser(user);
+		set({ user });
 	},
-	setEmail: (email: string | null) => {
-		if (email) {
-			localStorage.setItem(EMAIL_STORAGE_KEY, email);
-		} else {
-			localStorage.removeItem(EMAIL_STORAGE_KEY);
-		}
+	setEmail: (email) => {
+		if (email) localStorage.setItem(EMAIL_STORAGE_KEY, email);
+		else localStorage.removeItem(EMAIL_STORAGE_KEY);
 		set({ email });
 	},
 }));
+
+// All tabs share one login. If it becomes someone else's, this tab would encrypt their cards with the wrong key.
+window.addEventListener('storage', ({ key, newValue }) => {
+	const current = useAuthStore.getState().user;
+	if (key !== USER_STORAGE_KEY || !current || isOdinTab()) return;
+	if (readUser(newValue)?.id !== current.id) goTo('/');
+});

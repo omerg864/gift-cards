@@ -6,7 +6,6 @@ import { CARD_QUERY_KEY } from './useCardQuery';
 
 export const USER_QUERY_KEY = 'user';
 export const PROFILE_QUERY_KEY = 'profile';
-export const DEVICES_QUERY_KEY = 'devices';
 
 export const useGetUser = (id: string) => {
 	return useQuery({
@@ -94,64 +93,6 @@ export const useDeleteUser = () => {
 					params: { id },
 				})
 			);
-		},
-	});
-};
-
-export const useGetDevices = () => {
-	return useQuery({
-		queryKey: [DEVICES_QUERY_KEY],
-		queryFn: async () => {
-			const response = await axiosClient.get(
-				generateLink({
-					route: [ROUTES.AUTH.BASE, ROUTES.AUTH.GET_DEVICES],
-				})
-			);
-			return response.data.devices;
-		},
-	});
-};
-
-export const useDisconnectDevice = () => {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (deviceId: string) => {
-			// Server route: DELETE /api/auth/devices/:id
-			// Note: This route is in AUTH base, but follows similar pattern.
-			// Assuming ROUTES structure. If not present in ROUTES, constructing manually but using generateLink if possible or direct string if not in routes
-			// The previous code had: /api/auth/devices/${deviceId}
-			// ROUTES has DISCONNECT_DEVICE: '/disconnect-device/:id' under USER.. wait, let me check ROUTES again.
-			// ROUTES.USER.DISCONNECT_DEVICE is '/disconnect-device/:id'
-			// But the previous code used /api/auth/devices/${deviceId}.
-			// Let's check ROUTES.AUTH... check previous file content.
-			await axiosClient.delete(
-				generateLink({
-					route: [ROUTES.AUTH.BASE, ROUTES.AUTH.DISCONNECT_DEVICE],
-					params: { id: deviceId },
-				})
-			);
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: [DEVICES_QUERY_KEY] });
-		},
-	});
-};
-
-export const useDisconnectAllDevices = () => {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async () => {
-			await axiosClient.delete(
-				generateLink({
-					route: [
-						ROUTES.AUTH.BASE,
-						ROUTES.AUTH.DISCONNECT_ALL_DEVICES,
-					],
-				})
-			);
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: [DEVICES_QUERY_KEY] });
 		},
 	});
 };
@@ -244,21 +185,6 @@ export const useResetEncryptionKey = () => {
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY] });
 			queryClient.invalidateQueries({ queryKey: [CARD_QUERY_KEY] });
-		},
-	});
-};
-
-export const useUpdateUserPassword = () => {
-	return useMutation({
-		mutationFn: async (password: string) => {
-			// Server route: POST /api/auth/change-password
-			const response = await axiosClient.post(
-				generateLink({
-					route: [ROUTES.AUTH.BASE, ROUTES.USER.CHANGE_PASSWORD],
-				}),
-				{ password }
-			);
-			return response.data;
 		},
 	});
 };

@@ -1,4 +1,5 @@
 import { Navigate } from 'react-router-dom';
+import { auth, ODIN_PAGE } from '../../services/auth';
 import { useAuthStore } from '../../stores/useAuthStore';
 
 interface ProtectedRouteProps {
@@ -9,6 +10,7 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
 	const path = window.location.pathname.slice(1);
 
 	if (!isAuthenticated) {
+		if (auth.isOdinLogin()) return <Navigate to={ODIN_PAGE} replace />;
 		return (
 			<Navigate
 				to={path ? `/login?redirect=${path}` : '/login'}
