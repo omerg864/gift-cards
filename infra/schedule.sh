@@ -14,12 +14,14 @@ if [[ -z "$KEY" ]]; then
   read -rsp "JOBS_API_KEY of the live server: " KEY
   echo
 fi
-[[ "$KEY" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || { echo "This is not a key" >&2; exit 1; }
+LC_ALL=C
+[[ "$KEY" =~ ^[[:graph:]]+$ ]] || { echo "This is not a key" >&2; exit 1; }
 
 # Counts the reminders that are due, and sends none. The key goes through a pipe, so that it is not in the list of running programs.
 STATUS="$(curl -sS -o /dev/null -w '%{http_code}' -H @- "$SERVER/api/jobs/monthly-email?check=true" <<< "x-api-key: $KEY")"
 [[ "$STATUS" == 200 ]] || { echo "The server answered $STATUS, so nothing was changed. Is this its key?" >&2; exit 1; }
 
+QUOTE="'"
 FLAGS="$(mktemp)"
 trap 'rm -f "$FLAGS"' EXIT
 
@@ -29,7 +31,8 @@ schedule() {
   if gcloud scheduler jobs describe "$1" --project "$PROJECT" --location "$REGION" >/dev/null 2>&1; then
     verb=update headers=--update-headers
   fi
-  printf -- '%s:\n  x-api-key: "%s"\n' "$headers" "$KEY" > "$FLAGS"
+  # Inside single quotes, YAML changes nothing but a doubled quote.
+  printf -- "%s:\n  x-api-key: '%s'\n" "$headers" "${KEY//$QUOTE/$QUOTE$QUOTE}" > "$FLAGS"
   gcloud scheduler jobs "$verb" http "$1" --project "$PROJECT" --location "$REGION" --format=none \
     --schedule "$2" --time-zone Asia/Jerusalem --uri "$SERVER/api/jobs/$3" --http-method GET \
     --attempt-deadline 300s --max-retry-attempts 2 --flags-file "$FLAGS"
