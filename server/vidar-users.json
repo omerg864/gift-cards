@@ -1,1 +1,1 @@
-{ "collection": "users", "password": "noPasswordIsMoved", "fields": { "emailVerified": "isVerified" } }
+{ "collection": "users", "password": "password", "noPasswordWhen": "uuid", "fields": { "emailVerified": "isVerified" } }

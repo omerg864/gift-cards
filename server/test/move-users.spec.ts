@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Types } from 'mongoose';
-import { password, startApp, type StartedApp } from './start-app';
+import { startApp, type StartedApp } from './start-app';
 
 let on: StartedApp;
 beforeAll(async () => {
@@ -24,7 +24,7 @@ const move = async (...extra: string[]) => {
   return stdout;
 };
 
-it('moves the users of the old login with everything but their password', async () => {
+it('moves the users of the old login with their password and everything else', async () => {
   const [dana, google] = [new Types.ObjectId(), new Types.ObjectId()];
   const users = on.database.collection('users');
   const common = {
@@ -39,13 +39,14 @@ it('moves the users of the old login with everything but their password', async 
       name: 'Dana',
       email: 'Dana@Example.test',
       // "correct horse battery", as the old login kept it.
-      password: '$2b$10$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      password: '$2b$10$ahcg27LP2enf4ZqXY0LZTuP4Z6fKuCcJCYOYbMJX4dF2q7gpFYk/2',
       ...common,
     },
     {
       _id: google,
       name: 'Gil',
       email: 'gil@example.test',
+      // The old login gave Google users a random one, which is not a password.
       password: '5f0c7b0e-1111-4222-8333-444455556666',
       ...common,
       isVerified: false,
@@ -67,29 +68,18 @@ it('moves the users of the old login with everything but their password', async 
   await move('--apply');
   const after = await users.find().sort({ _id: 1 }).toArray();
   const accounts = () => on.database.collection('account').countDocuments({});
-  expect(await accounts()).toBe(0);
+  expect(await accounts()).toBe(1);
   await move('--apply');
   expect(await users.find().sort({ _id: 1 }).toArray()).toEqual(after);
-  expect(await accounts()).toBe(0);
+  expect(await accounts()).toBe(1);
 
-  // Nobody knows who has the old passwords, so each user chooses a new one by email.
-  await on.logIn('dana@example.test').expect(401);
   await on
-    .send('post', '/auth/request-password-reset')
-    .send({ email: 'dana@example.test' })
-    .expect(200);
-  const text = on.printed.mock.calls.flat().join('\n');
-  const link = new URL(text.match(/https?:\/\/\S+/g)!.at(-1)!);
-  await on
-    .send('post', '/auth/reset-password')
-    .send({
-      token: link.pathname.split('/').at(-1),
-      newPassword: password,
-    })
-    .expect(200);
-  const token = (await on.logIn('dana@example.test').expect(200)).headers[
-    'set-auth-token'
-  ];
+    .logIn('gil@example.test', '5f0c7b0e-1111-4222-8333-444455556666')
+    .expect(401);
+  await on.logIn('dana@example.test', 'wrong password').expect(401);
+  const token = (
+    await on.logIn('dana@example.test', 'correct horse battery').expect(200)
+  ).headers['set-auth-token'];
   expect((await on.send('get', '/user/profile', token)).body).toMatchObject({
     id: dana.toString(),
     name: 'Dana',
