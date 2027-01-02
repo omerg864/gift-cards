@@ -66,34 +66,35 @@ export const maxGiftCardList = [
 export const theGoldCardList = [
   {
     name: 'תו הזהב',
-    url: 'https://tavhazahav.shufersal.co.il/tavhazahavapi/api/resource/tavzahav',
+    url: 'https://tavhazahav.shufersal.co.il/TavimApi/api/resource/tavzahav',
   },
 ];
 
-export const nofshonitCardsList = [
+/** Nofshonit until it changed its name. */
+export const swishCardsList = [
   {
-    name: 'נופשונית PLUS',
-    url: 'https://api.nofshonit.co.il/api/category/getBranchesList?categoryId=105380',
+    name: 'Swish Plus',
+    url: 'https://swish.co.il/home/all-gifts-giftcard/product-105380',
   },
   {
-    name: 'נופשונית Baby',
-    url: 'https://api.nofshonit.co.il/api/category/getBranchesList?categoryId=95963',
+    name: 'Swish Baby',
+    url: 'https://swish.co.il/home/all-gifts-giftcard/product-95963',
   },
   {
-    name: 'נופשונית Army',
-    url: 'https://api.nofshonit.co.il/api/category/getBranchesList?categoryId=96031',
+    name: 'Swish Army',
+    url: 'https://swish.co.il/home/all-gifts-giftcard/product-96031',
   },
   {
-    name: 'נופשונית Home',
-    url: 'https://api.nofshonit.co.il/api/category/getBranchesList?categoryId=65310',
+    name: 'Swish Home',
+    url: 'https://swish.co.il/home/all-gifts-giftcard/product-65310',
   },
   {
-    name: 'נופשונית OMG',
-    url: 'https://api.nofshonit.co.il/api/category/getBranchesList?categoryId=144451',
+    name: 'Swish OMG',
+    url: 'https://swish.co.il/home/all-gifts-giftcard/product-144451',
   },
   {
-    name: 'נופשונית בצפון',
-    url: 'https://api.nofshonit.co.il/api/category/getBranchesList?categoryId=160039',
+    name: 'Swish מתחדשים בצפון',
+    url: 'https://swish.co.il/home/all-gifts-giftcard/product-160039',
   },
 ];
 

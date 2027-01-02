@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import axios from 'axios';
-import { load } from 'cheerio';
 import * as randomUseragent from 'random-useragent';
 import { v4 as uuidv4 } from 'uuid';
 import { getDarkerColor } from '../../lib/colors';
@@ -11,9 +10,10 @@ import {
   dreamCardList,
   loveCardGiftCardsList,
   maxGiftCardList,
-  nofshonitCardsList,
+  swishCardsList,
   theGoldCardList,
 } from './constants';
+import { readDreamCard, readLoveCard, readSwish } from './readers';
 
 interface ScraperOptions {
   retryCount?: number;
@@ -163,27 +163,9 @@ export class ScrapingService {
           stores = cached;
         } else {
           const html = await this.fetchHtml(giftCard.url, options.retryCount!);
-          const $ = load(html);
-          let storeNames: string[] = [];
-
-          $('li').each((_, el) => {
-            const text = $(el).text();
-            if (text.includes('קרי, המותגים:')) {
-              const match = text.match(/קרי, המותגים:\s*([^)]*)/);
-              if (match && match[1]) {
-                const parts = match[1]
-                  .split(',')
-                  .map((s) => s.split('(')[0].trim())
-                  .filter(Boolean);
-                storeNames.push(...parts);
-              }
-            }
-          });
-
-          storeNames = [...new Set(storeNames)];
-          stores = storeNames.map((store) => ({
+          stores = readLoveCard(html).map((name) => ({
             store_id: uuidv4(),
-            name: store,
+            name,
           }));
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
@@ -236,12 +218,13 @@ export class ScrapingService {
             Array.isArray(json.content.data.networkingCubes)
           ) {
             stores = json.content.data.networkingCubes.map((item: any) => ({
-              store_id: item ? `${item.id}` : uuidv4(),
-              name: item
-                ? `${item.name} - ${item.nameInAnotherLanguage}`
-                : 'Unknown',
+              store_id: `${item.id}`,
+              name: [item.name, item.nameInAnotherLanguage]
+                .map((name: string | null) => name?.trim())
+                .filter(Boolean)
+                .join(' - '),
               image: item.icon
-                ? `https://www.shufersal.co.il${item.icon.url}`
+                ? `https://media.shufersal.co.il/umbracoMedia/prod${item.icon.url}`
                 : undefined,
               address: item.address,
               website: item.websilteLink?.[0]?.url,
@@ -273,13 +256,13 @@ export class ScrapingService {
     return failed;
   }
 
-  // --- NOFSHONIT ---
-  async scrapeNofshonit(): Promise<string[]> {
+  // --- SWISH, WHICH WAS NOFSHONIT ---
+  async scrapeSwish(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
     const failed: string[] = [];
     const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
 
-    for (const giftCard of nofshonitCardsList) {
+    for (const giftCard of swishCardsList) {
       try {
         const cached = this.getCached(giftCard.url);
         let stores = [];
@@ -287,28 +270,8 @@ export class ScrapingService {
         if (cached) {
           stores = cached;
         } else {
-          const json: any = await this.fetchJson(
-            giftCard.url,
-            options.retryCount!,
-            { organizationid: '38' },
-          );
-          if (
-            json.status &&
-            json.data?.branches &&
-            Array.isArray(json.data.branches)
-          ) {
-            const businessFetched: Record<string, boolean> = {};
-            for (const item of json.data.branches) {
-              if (businessFetched[item.storeName]) continue;
-              stores.push({
-                store_id: `${item.businessId}` || uuidv4(),
-                name: item.storeName || 'Unknown',
-                image: item.businessLogoFile,
-                phone: item.phone,
-              });
-              businessFetched[item.storeName] = true;
-            }
-          }
+          const html = await this.fetchHtml(giftCard.url, options.retryCount!);
+          stores = readSwish(html);
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
           this.setCache(giftCard.url, stores, options.cacheTtl!);
@@ -317,7 +280,8 @@ export class ScrapingService {
         suppliers.push({
           name: giftCard.name,
           stores,
-          logo: 'https://styleproductionpublic.blob.core.windows.net/files/560/FILE-20200720-0828HF7BKZCTMFC7.png',
+          description: 'Nofshonit (נופשונית)',
+          logo: 'https://pics.k4a.co.il/share/Swish/logos/Swish.svg',
           fromColor: '#C8F0F2',
           toColor: '#50BEBE',
           cardTypes: ['digital', 'physical'],
@@ -348,14 +312,10 @@ export class ScrapingService {
           stores = cached;
         } else {
           const html = await this.fetchHtml(giftCard.url, options.retryCount!);
-          const $ = load(html);
-          $('li').each((_, element) => {
-            const name = $(element).find('h2.s_title').text().trim();
-            const image = $(element).find('img').attr('src')?.trim() ?? '';
-            if (name) {
-              stores.push({ name, image, store_id: uuidv4() });
-            }
-          });
+          stores = readDreamCard(html, giftCard.url).map((store) => ({
+            ...store,
+            store_id: uuidv4(),
+          }));
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
           this.setCache(giftCard.url, stores, options.cacheTtl!);
@@ -364,7 +324,7 @@ export class ScrapingService {
         suppliers.push({
           name: giftCard.name,
           stores,
-          logo: 'https://www.dreamcard.co.il/filestock/images/dream%20card.png',
+          logo: 'https://www.dreamcard.co.il/media/4fjplvy4/dreamcardlogo.jpg',
           fromColor: '#D8039F',
           toColor: '#C841BE',
           cardTypes: ['digital', 'physical'],
@@ -533,7 +493,7 @@ export class ScrapingService {
       this.scrapeBuyMe(),
       this.scrapeLoveCard(),
       this.scrapeTheGoldCard(),
-      this.scrapeNofshonit(),
+      this.scrapeSwish(),
       this.scrapeDreamCard(),
       this.scrapeMaxGiftCard(),
     ]);

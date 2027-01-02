@@ -47,10 +47,10 @@ export class JobsController {
     return this.jobsService.triggerGoldCardScraping();
   }
 
-  @Get('/scrape/nofshonit')
-  @ApiOperation({ summary: 'Trigger scraping of Nofshonit' })
-  async triggerNofshonitScraping() {
-    return this.jobsService.triggerNofshonitScraping();
+  @Get('/scrape/swish')
+  @ApiOperation({ summary: 'Trigger scraping of Swish' })
+  async triggerSwishScraping() {
+    return this.jobsService.triggerSwishScraping();
   }
 
   @Get('/scrape/dreamcard')

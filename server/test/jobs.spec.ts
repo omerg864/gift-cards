@@ -1,6 +1,9 @@
 import { Types } from 'mongoose';
 import axios from 'axios';
-import { buyMeGiftCardsList } from '../src/app/scraping/constants';
+import {
+  buyMeGiftCardsList,
+  swishCardsList,
+} from '../src/app/scraping/constants';
 import { ScrapingService } from '../src/app/scraping/scraping.service';
 import { type StartedOnline, startOnline } from './start-online';
 
@@ -126,6 +129,8 @@ describe('the shop lists', () => {
     (await on.database.collection('suppliers').findOne({ name }))?.stores as
       | unknown[]
       | undefined;
+  const names = async (name: string) =>
+    (await stores(name))?.map((store) => (store as { name: string }).name);
   beforeEach(() => {
     jest.spyOn(axios, 'get').mockImplementation((url: string) => {
       const data = answer(url);
@@ -157,6 +162,137 @@ describe('the shop lists', () => {
     for (const { name } of buyMeGiftCardsList)
       expect(on.google.slack[0]).toContain(name);
     expect(await stores(first.name)).toHaveLength(1);
+  });
+
+  it('reads the brands of Love Card from its rules', async () => {
+    answer = () => `
+      <ul><li>Another list</li></ul>
+      <p>1. הקבוצה בישראל (קרי, המותגים: איב רושה, הודיס, טופ טן, אורבניקה (יחד להלן: "<strong>הקבוצה</strong>"), בחנויות</p>
+      <p>6. באתרי סחר של המותגים הבאים:  קסטרו, קסטרו HOME, איב רושה,הודיס, טופ טן וקרולינה למקה בלבד  ("<strong>המותגים</strong>").</p>`;
+    await on.job('scrape/lovecard').expect(200);
+    expect(on.google.slack).toEqual([]);
+    expect(await names('Love Card')).toEqual([
+      'איב רושה',
+      'הודיס',
+      'טופ טן',
+      'אורבניקה',
+      'קסטרו',
+      'קסטרו HOME',
+      'קרולינה למקה',
+    ]);
+  });
+
+  it('reads the brands of Dream Card, each with its own picture', async () => {
+    const brand = (id: string, picture: string) =>
+      `<div class="brand-item" data-item-id="${id}"><img src="/media/back.jpg" alt=""><img src="${picture}" alt=""></div>`;
+    const title = (id: string, name: string) =>
+      `<dialog id="modal_${id}"><div id="modal-title">${name}</div><div id="modal-title">${name}</div></dialog>`;
+    answer = () =>
+      brand('a1', '/media/fox.png') +
+      brand('b2', '/media/dyson.png') +
+      title('b2', ' DYSON ') +
+      title('a1', 'Fox&nbsp;Home');
+    await on.job('scrape/dreamcard').expect(200);
+    expect(await stores('Dream Card')).toMatchObject([
+      { name: 'Fox Home', image: 'https://www.dreamcard.co.il/media/fox.png' },
+      { name: 'DYSON', image: 'https://www.dreamcard.co.il/media/dyson.png' },
+    ]);
+  });
+
+  it('reads the gold card, and its pictures from where they are now', async () => {
+    const asked: string[] = [];
+    answer = (url) => {
+      asked.push(url);
+      return {
+        isSucceeded: true,
+        content: {
+          data: {
+            networkingCubes: [
+              {
+                id: 7,
+                name: 'יוניברס ',
+                nameInAnotherLanguage: 'universe',
+                icon: { url: '/media/1/2.png' },
+                websilteLink: [{ url: 'https://example.com' }],
+              },
+              { id: 8, name: 'בי פארם', icon: null, websilteLink: null },
+            ],
+          },
+        },
+      };
+    };
+    await on.job('scrape/goldcard').expect(200);
+    expect(asked).toEqual([
+      'https://tavhazahav.shufersal.co.il/TavimApi/api/resource/tavzahav',
+    ]);
+    expect(await stores('תו הזהב')).toMatchObject([
+      {
+        store_id: '7',
+        name: 'יוניברס - universe',
+        image: 'https://media.shufersal.co.il/umbracoMedia/prod/media/1/2.png',
+        website: 'https://example.com',
+      },
+      { store_id: '8', name: 'בי פארם' },
+    ]);
+  });
+
+  describe('of Swish, which was Nofshonit', () => {
+    const shop = (chainId: number, storeName: string) => ({
+      chainId,
+      storeName,
+      logo: `https://example.com/${chainId}.png`,
+      webSite: 'https://example.com',
+    });
+    /** Swish's pages hold their data as text inside scripts, cut at any place. */
+    const page = (...groups: unknown[][]) => {
+      const text = `1:["$",{"tagsChains":${JSON.stringify(groups.map((chainsByWallet) => ({ tagName: 'א', chainsByWallet })))},"more":1}]`;
+      const half = Math.floor(text.length / 2);
+      return [text.slice(0, half), text.slice(half)]
+        .map(
+          (part) =>
+            `<script>self.__next_f.push([1,${JSON.stringify(part)}])</script>`,
+        )
+        .join('<script>self.__next_f.push([0])</script>');
+    };
+
+    it('reads each shop once', async () => {
+      answer = () =>
+        page(
+          [shop(1, 'ספורטר "א"')],
+          [shop(2, 'FOX')],
+          [shop(1, 'ספורטר "א"')],
+        );
+      await on.job('scrape/swish').expect(200);
+      expect(on.google.slack).toEqual([]);
+      for (const { name } of swishCardsList)
+        expect(await stores(name)).toMatchObject([
+          {
+            store_id: '1',
+            name: 'ספורטר "א"',
+            image: 'https://example.com/1.png',
+            website: 'https://example.com',
+          },
+          { store_id: '2', name: 'FOX' },
+        ]);
+    });
+
+    it('reports a page without shops, and keeps the old ones', async () => {
+      answer = () => page([shop(1, 'FOX')]);
+      await on.job('scrape/swish').expect(200);
+      const [first, second] = swishCardsList;
+      for (const changed of ['<html></html>', page(), '{"tagsChains":[{"']) {
+        forget();
+        on.google.clear();
+        answer = (url) =>
+          url === first.url ? changed : page([shop(3, 'GAP')]);
+        await on.job('scrape/swish').expect(200);
+        expect(on.google.slack).toHaveLength(1);
+        expect(on.google.slack[0]).toContain(first.name);
+        expect(on.google.slack[0]).not.toContain(second.name);
+        expect(await names(first.name)).toEqual(['FOX']);
+        expect(await names(second.name)).toEqual(['GAP']);
+      }
+    });
   });
 
   it("leaves a user's own supplier with the same name alone", async () => {

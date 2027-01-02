@@ -27,8 +27,8 @@ export class JobsService {
     return this.run('TheGoldCard', () => this.scraping.scrapeTheGoldCard());
   }
 
-  triggerNofshonitScraping() {
-    return this.run('Nofshonit', () => this.scraping.scrapeNofshonit());
+  triggerSwishScraping() {
+    return this.run('Swish', () => this.scraping.scrapeSwish());
   }
 
   triggerDreamCardScraping() {
