@@ -77,6 +77,20 @@ database must be a replica set. Atlas always is; start a local `mongod` with
 
 ---
 
+## ⏰ Daily jobs
+
+Google Cloud Scheduler calls the live server every day: at 03:00 to update the shop lists, and at 09:00 to remind
+users of cards that expire soon (Israel time). Lists that could not be updated are named in a Slack message, and the
+old ones stay.
+
+Set it up once, and again after `JOBS_API_KEY` changes. It asks for the key and hides it:
+
+```bash
+./infra/schedule.sh <Google project>
+```
+
+---
+
 ## 🧪 Running the App
 
 ### Start the server
