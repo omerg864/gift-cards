@@ -3,16 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
-import { ChildProcess, spawn, spawnSync } from 'child_process';
 import cookieParser from 'cookie-parser';
-import { mkdtempSync, rmSync } from 'fs';
 import * as jwt from 'jsonwebtoken';
-import { Connection, createConnection, Types } from 'mongoose';
+import { Connection, Types } from 'mongoose';
 import { ZodValidationPipe } from 'nestjs-zod';
-import { AddressInfo, createServer } from 'net';
-import { tmpdir } from 'os';
-import { join } from 'path';
 import request from 'supertest';
+import { hasMongod, startMongo, TestMongo } from '../../../test/start-mongo';
 import { CloudinaryService } from '../../lib/cloudinary/cloudinary.service';
 import { COOKIE_NAMES } from '../../lib/constants';
 import { JwtStrategy } from '../auth/jwt.strategy';
@@ -21,51 +17,12 @@ import { UserModel, UserSchema } from './schemas/user.schema';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
 
-// These tests start their own empty MongoDB and never read MONGO_URI.
-const MONGOD = process.env.MONGOD_BINARY ?? 'mongod';
-const hasMongod = spawnSync(MONGOD, ['--version']).status === 0;
-if (!hasMongod) {
-  console.warn('mongod is not installed: skipping the encryption key tests');
-}
-
 const JWT_SECRET = 'only-for-tests';
-
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const server = createServer().listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
-
-// Transactions need a replica set, so start one with a single member.
-async function startMongo() {
-  const dir = mkdtempSync(join(tmpdir(), 'gift-cards-test-'));
-  const port = await freePort();
-  const host = `127.0.0.1:${port}`;
-  const mongod = spawn(
-    MONGOD,
-    ['--dbpath', dir, '--port', `${port}`, '--bind_ip', '127.0.0.1'].concat([
-      '--replSet',
-      'test',
-    ]),
-    { stdio: 'ignore' },
-  );
-  const admin = await createConnection(
-    `mongodb://${host}/admin?directConnection=true`,
-  ).asPromise();
-  await admin.db!.command({
-    replSetInitiate: { _id: 'test', members: [{ _id: 0, host }] },
-  });
-  await admin.close();
-  return { mongod, dir, uri: `mongodb://${host}/test?replicaSet=test` };
-}
 
 (hasMongod ? describe : describe.skip)('encryption key', () => {
   let app: INestApplication;
   let db: Connection;
-  let mongod: ChildProcess;
-  let dir: string;
+  let mongo: TestMongo;
 
   const owner = new Types.ObjectId();
   const other = new Types.ObjectId();
@@ -129,8 +86,7 @@ async function startMongo() {
     db.collection('cards').findOne({ _id });
 
   beforeAll(async () => {
-    const mongo = await startMongo();
-    ({ mongod, dir } = mongo);
+    mongo = await startMongo();
     const module = await Test.createTestingModule({
       imports: [
         PassportModule,
@@ -158,12 +114,7 @@ async function startMongo() {
 
   afterAll(async () => {
     await app?.close();
-    if (mongod) {
-      const stopped = new Promise((resolve) => mongod.once('exit', resolve));
-      mongod.kill();
-      await stopped;
-      rmSync(dir, { recursive: true, force: true });
-    }
+    await mongo?.stop();
   });
 
   beforeEach(async () => {

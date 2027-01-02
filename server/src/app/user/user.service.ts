@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
+import { escapeRegExp } from 'lodash';
 import { ClientSession, Model, Types } from 'mongoose';
 import { v4 as uuid } from 'uuid';
 import { ReencryptedCard, User } from '../../../../shared/types/user.types';
@@ -60,8 +61,12 @@ export class UserService {
   }
 
   async findByEmail(email: string): Promise<UserDocument | null> {
+    if (typeof email !== 'string') return null;
+    // The whole address, as plain text: "ana@x.com" must never find "dana@x.com".
     return this.userModel
-      .findOne({ email: { $regex: email, $options: 'i' } })
+      .findOne({
+        email: { $regex: `^${escapeRegExp(email)}$`, $options: 'i' },
+      })
       .exec();
   }
 
