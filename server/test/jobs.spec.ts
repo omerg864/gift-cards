@@ -164,6 +164,32 @@ describe('the shop lists', () => {
     expect(await stores(first.name)).toHaveLength(1);
   });
 
+  it('gives up on a site that never answers, and still updates and reports', async () => {
+    const service = on.app.get(ScrapingService);
+    const before = service.patience;
+    service.patience = 300;
+    const silent = buyMeGiftCardsList[0];
+    let asked = 0;
+    jest.spyOn(axios, 'get').mockImplementation((url, config) => {
+      if (url !== silent.url)
+        return Promise.resolve({
+          data: { brands: [{ id: '1', title: 'Shoes' }] },
+        });
+      asked += 1;
+      return new Promise((_, reject) =>
+        config?.signal?.addEventListener?.('abort', () =>
+          reject(new Error('canceled')),
+        ),
+      );
+    });
+    await on.job('scrape/buyme').timeout(3000).expect(200);
+    service.patience = before;
+    expect(asked).toBe(1);
+    expect(on.google.slack).toHaveLength(1);
+    expect(on.google.slack[0]).toContain(silent.name);
+    expect(await names(buyMeGiftCardsList[1].name)).toEqual(['Shoes']);
+  });
+
   it('reads the brands of Love Card from its rules', async () => {
     answer = () => `
       <ul><li>Another list</li></ul>

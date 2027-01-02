@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import axios from 'axios';
+import axios, { type AxiosRequestConfig } from 'axios';
 import * as randomUseragent from 'random-useragent';
 import { v4 as uuidv4 } from 'uuid';
 import { getDarkerColor } from '../../lib/colors';
@@ -16,8 +16,10 @@ import {
 import { readDreamCard, readLoveCard, readSwish } from './readers';
 
 interface ScraperOptions {
-  retryCount?: number;
-  cacheTtl?: number; // in milliseconds
+  retryCount: number;
+  cacheTtl: number; // in milliseconds
+  /** When all the lists of one company must be done. */
+  deadline: AbortSignal;
 }
 
 interface CachedResult {
@@ -30,19 +32,30 @@ interface CachedResult {
 export class ScrapingService {
   private readonly logger = new Logger(ScrapingService.name);
   private cache: Record<string, CachedResult> = {};
+  /** How long to wait for one list, in milliseconds. Twice this must be well under the 10 seconds that a live request may take. */
+  patience = 3_500;
   private readonly defaultUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36';
 
   constructor(private readonly supplierService: SupplierService) {}
 
-  private async fetchHtml(url: string, retryCount: number): Promise<string> {
-    for (let i = 0; i < retryCount; i++) {
+  /** Tries again when the site fails, and gives up when it stays silent. */
+  private async fetch<T>(
+    url: string,
+    { retryCount, deadline }: ScraperOptions,
+    config: AxiosRequestConfig = {},
+  ): Promise<T> {
+    const signal = AbortSignal.any([
+      deadline,
+      AbortSignal.timeout(this.patience),
+    ]);
+    for (let i = 0; i < retryCount && !signal.aborted; i++) {
       try {
         const userAgent = randomUseragent.getRandom() || this.defaultUserAgent;
-        const response = await axios.get(url, {
-          headers: {
-            'User-Agent': userAgent,
-          },
+        const response = await axios.get<T>(url, {
+          ...config,
+          headers: { 'User-Agent': userAgent, ...config.headers },
+          signal,
         });
         return response.data;
       } catch (err) {
@@ -51,32 +64,27 @@ export class ScrapingService {
         );
       }
     }
-    throw new Error(`Failed to fetch content from ${url}`);
+    throw new Error(
+      `${signal.aborted ? 'No answer in time' : 'Failed to fetch'}: ${url}`,
+    );
   }
 
-  private async fetchJson(
-    url: string,
-    retryCount: number,
-    headers: Record<string, string> = {},
-  ): Promise<any> {
-    for (let i = 0; i < retryCount; i++) {
-      try {
-        const userAgent = randomUseragent.getRandom() || this.defaultUserAgent;
-        const response = await axios.get(url, {
-          headers: {
-            'User-Agent': userAgent,
-            Accept: 'application/json',
-            ...headers,
-          },
-        });
-        return response.data;
-      } catch (err) {
-        this.logger.warn(
-          `Retry ${i + 1} failed for ${url}: ${(err as Error).message}`,
-        );
-      }
-    }
-    throw new Error(`Failed to fetch JSON from ${url}`);
+  private options(): ScraperOptions {
+    return {
+      retryCount: 3,
+      cacheTtl: 1000 * 60 * 10,
+      deadline: AbortSignal.timeout(2 * this.patience),
+    };
+  }
+
+  private fetchHtml(url: string, options: ScraperOptions): Promise<string> {
+    return this.fetch<string>(url, options);
+  }
+
+  private fetchJson(url: string, options: ScraperOptions): Promise<any> {
+    return this.fetch<any>(url, options, {
+      headers: { Accept: 'application/json' },
+    });
   }
 
   private getCached(url: string): any[] | null {
@@ -98,7 +106,7 @@ export class ScrapingService {
   async scrapeBuyMe(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
     const failed: string[] = [];
-    const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
+    const options = this.options();
 
     for (const giftCard of buyMeGiftCardsList) {
       try {
@@ -108,7 +116,7 @@ export class ScrapingService {
         if (cached) {
           stores = cached;
         } else {
-          const json = await this.fetchJson(giftCard.url, options.retryCount!);
+          const json = await this.fetchJson(giftCard.url, options);
           if (Array.isArray(json.brands)) {
             stores = json.brands.map((item: any) => ({
               store_id: item.id || uuidv4(),
@@ -124,7 +132,7 @@ export class ScrapingService {
           }
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
-          this.setCache(giftCard.url, stores, options.cacheTtl!);
+          this.setCache(giftCard.url, stores, options.cacheTtl);
         }
 
         suppliers.push({
@@ -152,7 +160,7 @@ export class ScrapingService {
   async scrapeLoveCard(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
     const failed: string[] = [];
-    const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
+    const options = this.options();
 
     for (const giftCard of loveCardGiftCardsList) {
       try {
@@ -162,14 +170,14 @@ export class ScrapingService {
         if (cached) {
           stores = cached;
         } else {
-          const html = await this.fetchHtml(giftCard.url, options.retryCount!);
+          const html = await this.fetchHtml(giftCard.url, options);
           stores = readLoveCard(html).map((name) => ({
             store_id: uuidv4(),
             name,
           }));
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
-          this.setCache(giftCard.url, stores, options.cacheTtl!);
+          this.setCache(giftCard.url, stores, options.cacheTtl);
         }
 
         suppliers.push({
@@ -197,7 +205,7 @@ export class ScrapingService {
   async scrapeTheGoldCard(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
     const failed: string[] = [];
-    const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
+    const options = this.options();
 
     for (const giftCard of theGoldCardList) {
       try {
@@ -207,10 +215,7 @@ export class ScrapingService {
         if (cached) {
           stores = cached;
         } else {
-          const json: any = await this.fetchJson(
-            giftCard.url,
-            options.retryCount!,
-          );
+          const json: any = await this.fetchJson(giftCard.url, options);
           if (
             json.content &&
             json.isSucceeded &&
@@ -233,7 +238,7 @@ export class ScrapingService {
           }
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
-          this.setCache(giftCard.url, stores, options.cacheTtl!);
+          this.setCache(giftCard.url, stores, options.cacheTtl);
         }
 
         suppliers.push({
@@ -260,7 +265,7 @@ export class ScrapingService {
   async scrapeSwish(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
     const failed: string[] = [];
-    const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
+    const options = this.options();
 
     for (const giftCard of swishCardsList) {
       try {
@@ -270,11 +275,11 @@ export class ScrapingService {
         if (cached) {
           stores = cached;
         } else {
-          const html = await this.fetchHtml(giftCard.url, options.retryCount!);
+          const html = await this.fetchHtml(giftCard.url, options);
           stores = readSwish(html);
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
-          this.setCache(giftCard.url, stores, options.cacheTtl!);
+          this.setCache(giftCard.url, stores, options.cacheTtl);
         }
 
         suppliers.push({
@@ -301,7 +306,7 @@ export class ScrapingService {
   async scrapeDreamCard(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
     const failed: string[] = [];
-    const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
+    const options = this.options();
 
     for (const giftCard of dreamCardList) {
       try {
@@ -311,14 +316,14 @@ export class ScrapingService {
         if (cached) {
           stores = cached;
         } else {
-          const html = await this.fetchHtml(giftCard.url, options.retryCount!);
+          const html = await this.fetchHtml(giftCard.url, options);
           stores = readDreamCard(html, giftCard.url).map((store) => ({
             ...store,
             store_id: uuidv4(),
           }));
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
-          this.setCache(giftCard.url, stores, options.cacheTtl!);
+          this.setCache(giftCard.url, stores, options.cacheTtl);
         }
 
         suppliers.push({
@@ -340,30 +345,21 @@ export class ScrapingService {
     return failed;
   }
 
-  private async fetchPdf(url: string, retryCount: number): Promise<Buffer> {
-    for (let i = 0; i < retryCount; i++) {
-      try {
-        const userAgent = randomUseragent.getRandom() || this.defaultUserAgent;
-        const response = await axios.get(url, {
-          headers: {
-            'User-Agent': userAgent,
-          },
-          responseType: 'arraybuffer',
-        });
-        return Buffer.from(response.data);
-      } catch (err) {
-        this.logger.warn(
-          `Retry ${i + 1} failed for ${url}: ${(err as Error).message}`,
-        );
-      }
-    }
-    throw new Error(`Failed to fetch PDF from ${url}`);
+  private async fetchPdf(
+    url: string,
+    options: ScraperOptions,
+  ): Promise<Buffer> {
+    return Buffer.from(
+      await this.fetch<ArrayBuffer>(url, options, {
+        responseType: 'arraybuffer',
+      }),
+    );
   }
 
   async scrapeMaxGiftCard(): Promise<string[]> {
     const suppliers: Partial<SupplierModel>[] = [];
     const failed: string[] = [];
-    const options: ScraperOptions = { retryCount: 3, cacheTtl: 1000 * 60 * 10 };
+    const options = this.options();
 
     for (const giftCard of maxGiftCardList) {
       try {
@@ -374,7 +370,7 @@ export class ScrapingService {
           stores = cached;
         } else {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          const pdf = await this.fetchPdf(giftCard.url, options.retryCount!);
+          const pdf = await this.fetchPdf(giftCard.url, options);
           // const data = await (PDFParser as any)(pdf);
 
           stores = [
@@ -465,7 +461,7 @@ export class ScrapingService {
           ].map((s) => ({ ...s, store_id: uuidv4(), image: '' }));
           // The site has probably changed. The list from before is better than none.
           if (stores.length === 0) throw new Error('The list is empty');
-          this.setCache(giftCard.url, stores, options.cacheTtl!);
+          this.setCache(giftCard.url, stores, options.cacheTtl);
         }
 
         suppliers.push({
