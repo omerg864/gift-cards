@@ -63,11 +63,12 @@ export class UserService {
   async findByEmail(email: string): Promise<UserDocument | null> {
     if (typeof email !== 'string') return null;
     // The whole address, as plain text: "ana@x.com" must never find "dana@x.com".
-    return this.userModel
-      .findOne({
-        email: { $regex: `^${escapeRegExp(email)}$`, $options: 'i' },
-      })
-      .exec();
+    // Not $options: 'i', which also takes some other letters, such as the Kelvin sign, for a "k".
+    const address = escapeRegExp(email).replace(
+      /[a-z]/gi,
+      (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`,
+    );
+    return this.userModel.findOne({ email: { $regex: `^${address}$` } }).exec();
   }
 
   async update(

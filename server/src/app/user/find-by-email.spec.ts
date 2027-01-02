@@ -32,7 +32,11 @@ import { UserService } from './user.service';
       ],
     }).compile();
     users = module.get(UserService);
-    for (const email of ['dana@example.com', 'Tom+gifts@example.com']) {
+    for (const email of [
+      'dana@example.com',
+      'Tom+gifts@example.com',
+      'mark@example.com',
+    ]) {
       await users.create({ name: 'User', email, password: 'x' } as never);
     }
   }, 60_000);
@@ -59,6 +63,8 @@ import { UserService } from './user.service';
     ['the start of an address', 'dana@example.co'],
     ['two addresses in one', 'dana@example.com|x@example.org'],
     ['a dot as any letter', 'dana@example.com'.replace('n', '.')],
+    ['a letter that only looks the same', 'mar\u212A@example.com'],
+    ['a long s', 'tom+gift\u017F@example.com'],
     ['a pattern', '.*'],
     ['an empty text', ''],
     ['nothing', undefined],
