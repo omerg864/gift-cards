@@ -329,6 +329,20 @@ describe('the shop lists', () => {
         ]);
     });
 
+    it('reads all the pages at the same time, because one after another takes too long', async () => {
+      let waiting = 0;
+      let open = () => {};
+      const all = new Promise<void>((resolve) => (open = resolve));
+      jest.spyOn(axios, 'get').mockImplementation(async () => {
+        waiting += 1;
+        if (waiting === swishCardsList.length) open();
+        await all;
+        return { data: page([shop(1, 'FOX')]) };
+      });
+      await on.job('scrape/swish').timeout(3000).expect(200);
+      expect(on.google.slack).toEqual([]);
+    });
+
     it('reports a page without shops, and keeps the old ones', async () => {
       answer = () => page([shop(1, 'FOX')]);
       await on.job('scrape/swish').expect(200);

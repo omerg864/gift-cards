@@ -267,7 +267,8 @@ export class ScrapingService {
     const failed: string[] = [];
     const options = this.options();
 
-    for (const giftCard of swishCardsList) {
+    // At the same time, because the pages are big.
+    const read = async (giftCard: (typeof swishCardsList)[number]) => {
       try {
         const cached = this.getCached(giftCard.url);
         let stores = [];
@@ -295,7 +296,8 @@ export class ScrapingService {
         this.logger.error(`Error scraping ${giftCard.name}`, error);
         failed.push(giftCard.name);
       }
-    }
+    };
+    await Promise.all(swishCardsList.map(read));
     if (suppliers.length > 0) {
       await this.supplierService.upsertMany(suppliers as any);
     }
